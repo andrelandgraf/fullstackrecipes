@@ -70,9 +70,8 @@ export class Storage extends Context.Service<
       accept: (file) =>
         call(async () => {
           try {
-            const { size } = await files.head(pendingKeyOf(file));
             await files.move(pendingKeyOf(file), keyOf(file));
-            return size;
+            return (await files.head(keyOf(file))).size;
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;

@@ -187,8 +187,11 @@ describe("attachments", () => {
   const attach = async (person: Person, taskId: string) =>
     (await attachAndKeepAddress(person, taskId)).id;
 
-  const attachAndKeepAddress = async (person: Person, taskId: string) => {
-    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+  /** Uploads "hello", and returns a function that uploads again. */
+  const uploadPending = async (
+    person: Person,
+    file: { id: string; workspace_id: string },
+  ) => {
     const signed = await person.call("POST", "/attachments/sign", {
       ...file,
       content_type: "text/plain",
@@ -203,6 +206,12 @@ describe("attachments", () => {
       return fetch(url, { method: "POST", body: form });
     };
     expect((await upload("hello")).ok).toBe(true);
+    return upload;
+  };
+
+  const attachAndKeepAddress = async (person: Person, taskId: string) => {
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    const upload = await uploadPending(person, file);
     const created = await person.call("POST", "/attachments", {
       ...file,
       task_id: taskId,
@@ -249,6 +258,38 @@ describe("attachments", () => {
     const refused = await member.call("DELETE", `/attachments/${theirs}`);
     const deleted = await member.call("DELETE", `/attachments/${mine}`);
     expect([refused.status, deleted.status]).toEqual([403, 200]);
+  });
+
+  it("attaches a file once when two requests race", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attachOnce = () =>
+      member.call("POST", "/attachments", {
+        ...file,
+        task_id: task.id,
+        name: "hello.txt",
+      });
+    const responses = await Promise.all([attachOnce(), attachOnce()]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
+    const download = await owner.call("GET", `/attachments/${file.id}`);
+    const stored = await fetch(download.headers.get("location") ?? "");
+    expect(await stored.text()).toBe("hello");
+  });
+
+  it("refuses a file for a task that is gone", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attach = (task_id: string) =>
+      member.call("POST", "/attachments", {
+        ...file,
+        task_id,
+        name: "hello.txt",
+      });
+    expect((await attach(crypto.randomUUID())).status).toBe(404);
+    // The refused call left the upload in place.
+    expect((await attach(task.id)).status).toBe(200);
   });
 
   it("refuses a row without an uploaded file", async () => {

@@ -35,8 +35,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
-          const size = yield* storage.accept(payload);
+          const run = Effect.runPromiseWith(yield* Effect.context<never>());
           return yield* database.write(async (tx) => {
             await requireMember(tx, payload.workspace_id, user.id);
             const [task] = await tx
@@ -52,9 +51,17 @@ export const AttachmentsApi = HttpApiBuilder.group(
             if (!task) {
               throw new NotFound({ message: "That task no longer exists." });
             }
-            const [row] = await tx
+            // The row and the lock on the task come first. So a second call for
+            // the same file, or a task that is being deleted, can't leave a
+            // moved file behind or replace this one.
+            await tx
               .insert(attachments)
-              .values({ ...payload, size, uploaded_by: user.id })
+              .values({ ...payload, size: 0, uploaded_by: user.id });
+            const size = await run(storage.accept(payload));
+            const [row] = await tx
+              .update(attachments)
+              .set({ size })
+              .where(eq(attachments.id, payload.id))
               .returning({ txid });
             return { txid: row?.txid ?? null };
           });

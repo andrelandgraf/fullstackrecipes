@@ -276,8 +276,11 @@ describe("attachments", () => {
   const attach = async (person: Person, taskId: string) =>
     (await attachAndKeepAddress(person, taskId)).id;
 
-  const attachAndKeepAddress = async (person: Person, taskId: string) => {
-    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+  /** Uploads "hello", and returns a function that uploads again. */
+  const uploadPending = async (
+    person: Person,
+    file: { id: string; workspace_id: string },
+  ) => {
     const signed = await person.call("POST", "/attachments/sign", {
       ...file,
       content_type: "text/plain",
@@ -292,6 +295,12 @@ describe("attachments", () => {
       return fetch(url, { method: "POST", body: form });
     };
     expect((await upload("hello")).ok).toBe(true);
+    return upload;
+  };
+
+  const attachAndKeepAddress = async (person: Person, taskId: string) => {
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    const upload = await uploadPending(person, file);
     const created = await person.call("POST", "/attachments", {
       ...file,
       task_id: taskId,
@@ -338,6 +347,38 @@ describe("attachments", () => {
     const refused = await member.call("DELETE", `/attachments/${theirs}`);
     const deleted = await member.call("DELETE", `/attachments/${mine}`);
     expect([refused.status, deleted.status]).toEqual([403, 200]);
+  });
+
+  it("attaches a file once when two requests race", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attachOnce = () =>
+      member.call("POST", "/attachments", {
+        ...file,
+        task_id: task.id,
+        name: "hello.txt",
+      });
+    const responses = await Promise.all([attachOnce(), attachOnce()]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
+    const download = await owner.call("GET", `/attachments/${file.id}`);
+    const stored = await fetch(download.headers.get("location") ?? "");
+    expect(await stored.text()).toBe("hello");
+  });
+
+  it("refuses a file for a task that is gone", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attach = (task_id: string) =>
+      member.call("POST", "/attachments", {
+        ...file,
+        task_id,
+        name: "hello.txt",
+      });
+    expect((await attach(crypto.randomUUID())).status).toBe(404);
+    // The refused call left the upload in place.
+    expect((await attach(task.id)).status).toBe(200);
   });
 
   it("refuses a row without an uploaded file", async () => {
@@ -494,18 +535,37 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 You have developed on the `main` branch of your Neon project so far. From here on, it is production. Keep working on a branch of your own, which you create with `neon checkout dev --create`.
 
 1. Push the repository to GitHub and import it at [vercel.com/new](https://vercel.com/new).
-2. Add the variables from `.env.example` to the Vercel project, except `DATABASE_URL_UNPOOLED`, which is only for migrations. Take the values from `.env.local` while `main` is checked out, and create a new `NEON_AUTH_COOKIE_SECRET`.
-3. Deploy, and note the address.
-4. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it:
+2. Add the variables from `.env.example` to the Vercel project for Production, except `DATABASE_URL_UNPOOLED`, which is only for migrations. Take the values from `.env.local` while `main` is checked out, and create a new `NEON_AUTH_COOKIE_SECRET`.
+3. In the project settings, choose the function region closest to your Neon project. For `aws-us-east-2` that is `cle1`. Every request talks to the database several times, so distance adds up.
+4. Deploy, and note the address.
+5. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it:
 
    ```bash
-   neon deploy
+   neon deploy --update-existing
    neon neon-auth domain add https://my-app.vercel.app
    ```
 
-5. When the schema changes, check out `main` and run `bun run db:migrate` before you deploy the code that needs it.
+6. When the schema changes, check out `main` and run `bun run db:migrate` before you deploy the code that needs it.
 
-Preview deployments get a new address each time. Realtime and sign-in only work on the ones you add.
+### Preview deployments
+
+Give previews a Neon branch of their own, so they never write to production data:
+
+```bash
+neon branch create --name preview --parent main
+neon credentials create --branch preview --name vercel-preview \
+  --scope storage:read --scope storage:write --scope ai_gateway:invoke
+neon env pull --branch preview --file .env.preview
+```
+
+Add the values from `.env.preview` to the Vercel project for Preview, with another new `NEON_AUTH_COOKIE_SECRET`. A new branch also accepts the storage and AI Gateway credentials of `main`, and `neon env pull` writes those. Replace them with the ones the second command printed, which don't work on `main`: the token id is `AWS_ACCESS_KEY_ID`, the S3 secret is `AWS_SECRET_ACCESS_KEY`, and the API token is `NEON_AI_GATEWAY_TOKEN`.
+
+Sign-in and Realtime only work on addresses you add. Vercel gives each Git branch an address that stays the same, such as `my-app-git-my-branch-my-team.vercel.app`. Add that one to the `preview` branch:
+
+```bash
+neon neon-auth domain add https://my-app-git-my-branch-my-team.vercel.app --branch preview
+neon realtime enable --branch preview --allowed-origin https://my-app-git-my-branch-my-team.vercel.app
+```
 
 ## Check
 

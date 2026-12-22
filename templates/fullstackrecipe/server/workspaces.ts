@@ -60,6 +60,12 @@ export const WorkspacesApi = HttpApiBuilder.group(
           const user = yield* CurrentUser;
           const removed = yield* database.write(async (tx) => {
             await requireOwner(tx, params.id, user.id);
+            // Waits for uploads that are being attached, so the list has them.
+            await tx
+              .select({ id: workspaces.id })
+              .from(workspaces)
+              .where(eq(workspaces.id, params.id))
+              .for("update");
             const files = await tx
               .select({
                 id: attachments.id,

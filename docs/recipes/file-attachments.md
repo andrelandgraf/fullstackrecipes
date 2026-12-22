@@ -94,9 +94,8 @@ export class Storage extends Context.Service<
       accept: (file) =>
         call(async () => {
           try {
-            const { size } = await files.head(pendingKeyOf(file));
             await files.move(pendingKeyOf(file), keyOf(file));
-            return size;
+            return (await files.head(keyOf(file))).size;
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;
@@ -142,7 +141,7 @@ const describe = (cause: unknown) =>
 
 ## Limit what one person can use
 
-Stored files cost money, and anyone can sign up. This counts uploads per person and day in the `usage` table, and the assistant in the next recipe uses it too. The limit for everyone together matters because one person can create many accounts.
+Stored files cost money, and anyone can sign up. This counts the upload addresses the app hands out, per person and day, in the `usage` table, and the assistant in the next recipe uses it too. The limit for everyone together matters because one person can create many accounts.
 
 ```ts title=server/limits.ts
 import { lt, sql } from "drizzle-orm";
@@ -230,8 +229,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
-          const size = yield* storage.accept(payload);
+          const run = Effect.runPromiseWith(yield* Effect.context<never>());
           return yield* database.write(async (tx) => {
             await requireMember(tx, payload.workspace_id, user.id);
             const [task] = await tx
@@ -247,9 +245,17 @@ export const AttachmentsApi = HttpApiBuilder.group(
             if (!task) {
               throw new NotFound({ message: "That task no longer exists." });
             }
-            const [row] = await tx
+            // The row and the lock on the task come first. So a second call for
+            // the same file, or a task that is being deleted, can't leave a
+            // moved file behind or replace this one.
+            await tx
               .insert(attachments)
-              .values({ ...payload, size, uploaded_by: user.id })
+              .values({ ...payload, size: 0, uploaded_by: user.id });
+            const size = await run(storage.accept(payload));
+            const [row] = await tx
+              .update(attachments)
+              .set({ size })
+              .where(eq(attachments.id, payload.id))
               .returning({ txid });
             return { txid: row?.txid ?? null };
           });
@@ -490,6 +496,12 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
 -          return yield* database.write(async (tx) => {
 +          const removed = yield* database.write(async (tx) => {
              await requireOwner(tx, params.id, user.id);
++            // Waits for uploads that are being attached, so the list has them.
++            await tx
++              .select({ id: workspaces.id })
++              .from(workspaces)
++              .where(eq(workspaces.id, params.id))
++              .for("update");
 +            const files = await tx
 +              .select({
 +                id: attachments.id,
