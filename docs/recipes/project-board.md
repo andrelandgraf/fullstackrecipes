@@ -64,6 +64,7 @@ export function PersonAvatar({ name }: { readonly name: string }) {
 "use client";
 
 import { useTheme } from "next-themes";
+import { toast } from "sonner";
 
 import { leaveSession } from "@/collections/client";
 import { useAccount } from "@/collections/provider";
@@ -87,9 +88,14 @@ export function UserMenu() {
 
   async function signOut() {
     // Loaded on demand. It is a large package, and only this button needs it.
-    const { authClient } = await import("@/lib/auth-client");
-    await authClient.signOut();
-    leaveSession();
+    try {
+      const { authClient } = await import("@/lib/auth-client");
+      const { error } = await authClient.signOut();
+      if (error) throw new Error(error.message);
+      leaveSession();
+    } catch {
+      toast.error("Couldn't sign out. Please try again.");
+    }
   }
 
   return (
@@ -718,21 +724,20 @@ const COLUMNS: { status: Task["status"]; title: string }[] = [
 export function Board() {
   const { members, tasks, workspaces, workspaceId } = useBoard();
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
-  const {
-    data: rows,
-    status,
-    isSyncError,
-  } = useLiveQuery({
+  const { data: rows, ...taskState } = useLiveQuery({
     query: (q) =>
       q.from({ task: tasks }).orderBy(({ task }) => task.created_at, "asc"),
   });
   // Queried once here and passed down, instead of once per card.
-  const { data: people } = useLiveQuery({
+  const { data: people, ...memberState } = useLiveQuery({
     query: (q) => q.from({ member: members }),
   });
-  const { data: mine } = useLiveQuery({
+  const { data: mine, ...workspaceState } = useLiveQuery({
     query: (q) => q.from({ workspace: workspaces }),
   });
+  const stopped = [taskState, memberState, workspaceState].some(
+    ({ status, isSyncError }) => status === "error" || isSyncError,
+  );
   const workspace = mine.find(({ id }) => id === workspaceId);
   const openTask = rows.find(({ id }) => id === openTaskId);
 
@@ -759,7 +764,7 @@ export function Board() {
           <UserMenu />
         </div>
       </header>
-      {(status === "error" || isSyncError) && (
+      {stopped && (
         <p role="alert" className="bg-destructive/10 px-6 py-2 text-sm">
           Live updates stopped. Reload the page to reconnect.
         </p>

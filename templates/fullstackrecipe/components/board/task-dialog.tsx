@@ -168,7 +168,7 @@ function Files({
             id: crypto.randomUUID(),
             workspace_id: task.workspace_id,
             task_id: task.id,
-            name: file.name.trim().slice(-200) || "File",
+            name: file.name.slice(-200).trim() || "File",
             size: file.size,
             uploaded_by: user.id,
             created_at: new Date(),

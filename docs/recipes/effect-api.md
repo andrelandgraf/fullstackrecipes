@@ -154,7 +154,7 @@ export class Database extends Context.Service<
     const db = drizzle(pool);
 
     const unavailable = (cause: unknown) =>
-      Effect.logError("Database call failed", withoutParams(cause)).pipe(
+      Effect.logError("Database call failed", describe(cause)).pipe(
         Effect.andThen(
           Effect.fail(new Unavailable({ message: "Please try again." })),
         ),
@@ -189,13 +189,19 @@ export class Database extends Context.Service<
   static readonly layer = Layer.effect(this, this.make);
 }
 
-// Drizzle's message contains the query parameters, such as emails and invite
-// ids. The Postgres error underneath doesn't.
-const withoutParams = (cause: unknown) =>
+const postgresError = (cause: unknown) =>
   cause instanceof DrizzleQueryError ? cause.cause : cause;
 
+// The full errors contain query parameters, such as emails and invite ids.
+const describe = (cause: unknown) => {
+  const error = postgresError(cause);
+  if (!(error instanceof DatabaseError)) return error;
+  const { code, table, constraint, routine } = error;
+  return { code, table, constraint, routine };
+};
+
 const isDuplicate = (cause: unknown) => {
-  const error = withoutParams(cause);
+  const error = postgresError(cause);
   return error instanceof DatabaseError && error.code === "23505";
 };
 
@@ -250,7 +256,7 @@ export async function requireOwner(
 
 ## Handle workspaces
 
-Whoever creates a workspace owns it. Others join through an invite link that works for seven days. Removing someone also deletes the open links, because they may still have one.
+Whoever creates a workspace owns it. Others join through an invite link that works for seven days. When the owner removes someone, the open links are deleted too, because that person may still have one.
 
 ```ts title=server/workspaces.ts
 import { and, eq, gt, ne } from "drizzle-orm";
@@ -351,7 +357,9 @@ export const WorkspacesApi = HttpApiBuilder.group(
                   eq(invites.id, params.id),
                   gt(invites.expires_at, new Date()),
                 ),
-              );
+              )
+              // Waits for a removal that is about to delete this link.
+              .for("share");
             if (!invite) {
               throw new NotFound({ message: "This invite has expired." });
             }
@@ -379,6 +387,10 @@ export const WorkspacesApi = HttpApiBuilder.group(
               await requireMember(tx, params.id, user.id);
             } else {
               await requireOwner(tx, params.id, user.id);
+              // They may still have a link, and could use it to come back.
+              await tx
+                .delete(invites)
+                .where(eq(invites.workspace_id, params.id));
             }
             await tx
               .update(tasks)
@@ -402,8 +414,6 @@ export const WorkspacesApi = HttpApiBuilder.group(
             if (!row) {
               throw new Invalid({ message: "The owner can't be removed." });
             }
-            // They may still have a link, and could use it to come back.
-            await tx.delete(invites).where(eq(invites.workspace_id, params.id));
             return row;
           });
         }),

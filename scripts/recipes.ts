@@ -103,7 +103,8 @@ async function check() {
     }
     if (problems.length > 0) {
       console.error(problems.join("\n"));
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     console.log(`${written.size} files in the recipes match the starter.`);
   } finally {

@@ -109,7 +109,9 @@ export const WorkspacesApi = HttpApiBuilder.group(
                   eq(invites.id, params.id),
                   gt(invites.expires_at, new Date()),
                 ),
-              );
+              )
+              // Waits for a removal that is about to delete this link.
+              .for("share");
             if (!invite) {
               throw new NotFound({ message: "This invite has expired." });
             }
@@ -137,6 +139,10 @@ export const WorkspacesApi = HttpApiBuilder.group(
               await requireMember(tx, params.id, user.id);
             } else {
               await requireOwner(tx, params.id, user.id);
+              // They may still have a link, and could use it to come back.
+              await tx
+                .delete(invites)
+                .where(eq(invites.workspace_id, params.id));
             }
             await tx
               .update(tasks)
@@ -160,8 +166,6 @@ export const WorkspacesApi = HttpApiBuilder.group(
             if (!row) {
               throw new Invalid({ message: "The owner can't be removed." });
             }
-            // They may still have a link, and could use it to come back.
-            await tx.delete(invites).where(eq(invites.workspace_id, params.id));
             return row;
           });
         }),

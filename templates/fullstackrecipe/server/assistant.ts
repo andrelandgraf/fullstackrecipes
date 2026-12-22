@@ -18,6 +18,7 @@ import { members, tasks, workspaces } from "./db/schema";
 
 // Any model id from https://neon.com/models. Calls use your AI Gateway credits.
 const MODEL = "claude-haiku-5-5";
+const MAX_TASKS = 200;
 
 const TaskFilter = Schema.Struct({
   status: Schema.NullOr(Schema.Literals(["todo", "doing", "done"])).annotate({
@@ -72,8 +73,8 @@ export const AssistantApi = HttpApiBuilder.group(
               ),
               // The workspace comes from the server, never from the model. The
               // join checks membership again on every call.
-              execute: ({ status }) =>
-                Effect.runPromise(
+              execute: async ({ status }) => {
+                const found = await Effect.runPromise(
                   database.read((db) => {
                     const me = db
                       .select({ workspace_id: members.workspace_id })
@@ -103,9 +104,15 @@ export const AssistantApi = HttpApiBuilder.group(
                           status ? eq(tasks.status, status) : undefined,
                         ),
                       )
-                      .limit(200);
+                      .limit(MAX_TASKS + 1);
                   }),
-                ),
+                );
+                return {
+                  tasks: found.slice(0, MAX_TASKS),
+                  // So the model says that it didn't see everything.
+                  incomplete: found.length > MAX_TASKS,
+                };
+              },
             }),
           },
           stopWhen: isStepCount(5),

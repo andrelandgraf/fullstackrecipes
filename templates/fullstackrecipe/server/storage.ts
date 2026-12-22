@@ -12,6 +12,10 @@ type FileRef = { readonly id: string; readonly workspace_id: string };
 // uploaded to one workspace can't be attached in another.
 const keyOf = (file: FileRef) => `${file.workspace_id}/${file.id}`;
 
+// An upload address works more than once until it expires. So uploads land
+// here, and `accept` moves them to a key that no browser can write to.
+const pendingKeyOf = (file: FileRef) => `pending/${keyOf(file)}`;
+
 // The bucket is private and its credential can read everything in it, so the
 // browser only ever gets a URL for one file, for a short time.
 export class Storage extends Context.Service<
@@ -24,7 +28,8 @@ export class Storage extends Context.Service<
       { url: string; fields: Record<string, string> },
       Unavailable
     >;
-    readonly sizeOf: (
+    /** Takes an uploaded file into use, and returns its size. */
+    readonly accept: (
       file: FileRef,
     ) => Effect.Effect<number, Invalid | Unavailable>;
     readonly signDownload: (
@@ -41,7 +46,9 @@ export class Storage extends Context.Service<
     );
     const call = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (cause) => cause }).pipe(
-        Effect.tapError((cause) => Effect.logError("Storage failed", cause)),
+        Effect.tapError((cause) =>
+          Effect.logError("Storage failed", describe(cause)),
+        ),
         Effect.mapError(
           () => new Unavailable({ message: "File storage is unavailable." }),
         ),
@@ -50,7 +57,7 @@ export class Storage extends Context.Service<
     return {
       signUpload: (file, contentType) =>
         call(async () => {
-          const target = await files.signedUploadUrl(keyOf(file), {
+          const target = await files.signedUploadUrl(pendingKeyOf(file), {
             expiresIn: 120,
             contentType,
             minSize: 1,
@@ -60,10 +67,12 @@ export class Storage extends Context.Service<
           if (target.method !== "POST") throw new Error("Expected a POST URL.");
           return { url: target.url, fields: target.fields };
         }).pipe(Effect.withSpan("storage.sign_upload")),
-      sizeOf: (file) =>
+      accept: (file) =>
         call(async () => {
           try {
-            return (await files.head(keyOf(file))).size;
+            const { size } = await files.head(pendingKeyOf(file));
+            await files.move(pendingKeyOf(file), keyOf(file));
+            return size;
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;
@@ -76,7 +85,7 @@ export class Storage extends Context.Service<
               ? Effect.succeed(size)
               : Effect.fail(new Invalid({ message: "The upload is missing." })),
           ),
-          Effect.withSpan("storage.size_of"),
+          Effect.withSpan("storage.accept"),
         ),
       signDownload: (file, name) =>
         call(() =>
@@ -99,3 +108,9 @@ export class Storage extends Context.Service<
 }) {
   static readonly layer = Layer.effect(this, this.make);
 }
+
+// The full error also carries the request that was sent.
+const describe = (cause: unknown) =>
+  cause instanceof FilesError
+    ? { code: cause.code, message: cause.message }
+    : cause;

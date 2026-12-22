@@ -16,6 +16,7 @@ const escape = (text: string) =>
 /** Renders this repo's own Markdown, so the HTML can be trusted. */
 export async function Markdown({ content }: { readonly content: string }) {
   const code = new Map<string, string>();
+  const ids = new Map<string, number>();
   const marked = new Marked({
     async: true,
     async walkTokens(token) {
@@ -43,7 +44,11 @@ export async function Markdown({ content }: { readonly content: string }) {
       },
       heading({ tokens, depth }) {
         const text = this.parser.parseInline(tokens);
-        const id = slugify(text);
+        // "Check" appears once per recipe on the page with all of them.
+        const slug = slugify(text);
+        const count = (ids.get(slug) ?? 0) + 1;
+        ids.set(slug, count);
+        const id = count === 1 ? slug : `${slug}-${count}`;
         return `<h${depth} id="${id}"><a href="#${id}">${text}</a></h${depth}>`;
       },
     },

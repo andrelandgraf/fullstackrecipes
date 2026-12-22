@@ -255,6 +255,14 @@ describe("workspaces", () => {
     expect(rejoin.status).toBe(404);
   });
 
+  it("keeps invite links when a member leaves", async () => {
+    const id = await createWorkspace(owner);
+    const inviteId = await join(owner, member, id);
+    await member.call("DELETE", `/workspaces/${id}/members/${member.id}`);
+    const joined = await outsider.call("POST", `/invites/${inviteId}`);
+    expect(joined.status).toBe(200);
+  });
+
   it("keeps the owner in the workspace", async () => {
     const response = await owner.call(
       "DELETE",
@@ -265,27 +273,42 @@ describe("workspaces", () => {
 });
 
 describe("attachments", () => {
-  const attach = async (person: Person, taskId: string) => {
+  const attach = async (person: Person, taskId: string) =>
+    (await attachAndKeepAddress(person, taskId)).id;
+
+  const attachAndKeepAddress = async (person: Person, taskId: string) => {
     const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
     const signed = await person.call("POST", "/attachments/sign", {
       ...file,
       content_type: "text/plain",
     });
     const { url, fields } = await signed.json();
-    const form = new FormData();
-    for (const [name, value] of Object.entries<string>(fields)) {
-      form.append(name, value);
-    }
-    form.append("file", new Blob(["hello"], { type: "text/plain" }));
-    expect((await fetch(url, { method: "POST", body: form })).ok).toBe(true);
+    const upload = (text: string) => {
+      const form = new FormData();
+      for (const [name, value] of Object.entries<string>(fields)) {
+        form.append(name, value);
+      }
+      form.append("file", new Blob([text], { type: "text/plain" }));
+      return fetch(url, { method: "POST", body: form });
+    };
+    expect((await upload("hello")).ok).toBe(true);
     const created = await person.call("POST", "/attachments", {
       ...file,
       task_id: taskId,
       name: "hello.txt",
     });
     expect(created.status).toBe(200);
-    return file.id;
+    return { id: file.id, upload };
   };
+
+  it("keeps a file as it was when the address is used again", async () => {
+    const task = await addTask(owner);
+    const { id, upload } = await attachAndKeepAddress(member, task.id);
+    await upload("replaced");
+    const response = await owner.call("GET", `/attachments/${id}`);
+    const file = await fetch(response.headers.get("location") ?? "");
+    expect(await file.text()).toBe("hello");
+  });
 
   it("serves a file to members only", async () => {
     const id = await attach(member, (await addTask(owner)).id);

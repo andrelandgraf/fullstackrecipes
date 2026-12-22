@@ -107,6 +107,7 @@ export function Assistant() {
             name="text"
             aria-label="Message"
             placeholder="What is overdue?"
+            maxLength={2000}
             autoComplete="off"
             className="h-9"
           />

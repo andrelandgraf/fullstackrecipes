@@ -6,7 +6,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Api, Forbidden, Invalid, NotFound } from "@/shared/api";
 import { requireMember } from "./access";
 import { CurrentUser } from "./auth";
-import { Database, txid } from "./db";
+import { Database, type Tx, txid } from "./db";
 import { attachments, members, tasks } from "./db/schema";
 import { Storage } from "./storage";
 
@@ -22,16 +22,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "sign",
         Effect.fn("attachments.sign")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write(async (tx) => {
-            await requireMember(tx, payload.workspace_id, user.id);
-            // Without this, a member could upload over someone else's file.
-            const [existing] = await tx
-              .select({ id: attachments.id })
-              .from(attachments)
-              .where(eq(attachments.id, payload.id));
-            if (existing)
-              throw new Invalid({ message: "That already exists." });
-          });
+          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
           return yield* storage.signUpload(payload, payload.content_type);
         }),
       )
@@ -40,10 +31,8 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) =>
-            requireMember(tx, payload.workspace_id, user.id),
-          );
-          const size = yield* storage.sizeOf(payload);
+          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          const size = yield* storage.accept(payload);
           return yield* database.write(async (tx) => {
             await requireMember(tx, payload.workspace_id, user.id);
             const [task] = await tx
@@ -127,3 +116,17 @@ export const AttachmentsApi = HttpApiBuilder.group(
       );
   }),
 );
+
+/** A member may add files, but not replace one that is already attached. */
+async function requireNewFile(
+  tx: Tx,
+  file: { readonly id: string; readonly workspace_id: string },
+  userId: string,
+) {
+  await requireMember(tx, file.workspace_id, userId);
+  const [existing] = await tx
+    .select({ id: attachments.id })
+    .from(attachments)
+    .where(eq(attachments.id, file.id));
+  if (existing) throw new Invalid({ message: "That already exists." });
+}

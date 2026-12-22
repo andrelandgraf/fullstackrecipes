@@ -1,6 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
+import { toast } from "sonner";
 
 import { leaveSession } from "@/collections/client";
 import { useAccount } from "@/collections/provider";
@@ -24,9 +25,14 @@ export function UserMenu() {
 
   async function signOut() {
     // Loaded on demand. It is a large package, and only this button needs it.
-    const { authClient } = await import("@/lib/auth-client");
-    await authClient.signOut();
-    leaveSession();
+    try {
+      const { authClient } = await import("@/lib/auth-client");
+      const { error } = await authClient.signOut();
+      if (error) throw new Error(error.message);
+      leaveSession();
+    } catch {
+      toast.error("Couldn't sign out. Please try again.");
+    }
   }
 
   return (

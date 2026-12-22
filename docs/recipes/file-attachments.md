@@ -2,7 +2,7 @@ Files go from the browser straight to a private [Object Storage](https://neon.co
 
 1. The browser asks for an upload address. The server checks membership and signs one that accepts up to 10 MB.
 2. The browser uploads the file.
-3. The browser asks for the row. The server checks membership again, and reads the size from the stored file instead of believing the browser.
+3. The browser asks for the row. The server checks membership again, reads the size from the stored file instead of believing the browser, and moves the file to its final place. The upload address keeps working for two minutes, and it can't reach that place.
 
 ## Create the bucket
 
@@ -36,6 +36,10 @@ type FileRef = { readonly id: string; readonly workspace_id: string };
 // uploaded to one workspace can't be attached in another.
 const keyOf = (file: FileRef) => `${file.workspace_id}/${file.id}`;
 
+// An upload address works more than once until it expires. So uploads land
+// here, and `accept` moves them to a key that no browser can write to.
+const pendingKeyOf = (file: FileRef) => `pending/${keyOf(file)}`;
+
 // The bucket is private and its credential can read everything in it, so the
 // browser only ever gets a URL for one file, for a short time.
 export class Storage extends Context.Service<
@@ -48,7 +52,8 @@ export class Storage extends Context.Service<
       { url: string; fields: Record<string, string> },
       Unavailable
     >;
-    readonly sizeOf: (
+    /** Takes an uploaded file into use, and returns its size. */
+    readonly accept: (
       file: FileRef,
     ) => Effect.Effect<number, Invalid | Unavailable>;
     readonly signDownload: (
@@ -65,7 +70,9 @@ export class Storage extends Context.Service<
     );
     const call = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (cause) => cause }).pipe(
-        Effect.tapError((cause) => Effect.logError("Storage failed", cause)),
+        Effect.tapError((cause) =>
+          Effect.logError("Storage failed", describe(cause)),
+        ),
         Effect.mapError(
           () => new Unavailable({ message: "File storage is unavailable." }),
         ),
@@ -74,7 +81,7 @@ export class Storage extends Context.Service<
     return {
       signUpload: (file, contentType) =>
         call(async () => {
-          const target = await files.signedUploadUrl(keyOf(file), {
+          const target = await files.signedUploadUrl(pendingKeyOf(file), {
             expiresIn: 120,
             contentType,
             minSize: 1,
@@ -84,10 +91,12 @@ export class Storage extends Context.Service<
           if (target.method !== "POST") throw new Error("Expected a POST URL.");
           return { url: target.url, fields: target.fields };
         }).pipe(Effect.withSpan("storage.sign_upload")),
-      sizeOf: (file) =>
+      accept: (file) =>
         call(async () => {
           try {
-            return (await files.head(keyOf(file))).size;
+            const { size } = await files.head(pendingKeyOf(file));
+            await files.move(pendingKeyOf(file), keyOf(file));
+            return size;
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;
@@ -100,7 +109,7 @@ export class Storage extends Context.Service<
               ? Effect.succeed(size)
               : Effect.fail(new Invalid({ message: "The upload is missing." })),
           ),
-          Effect.withSpan("storage.size_of"),
+          Effect.withSpan("storage.accept"),
         ),
       signDownload: (file, name) =>
         call(() =>
@@ -123,6 +132,12 @@ export class Storage extends Context.Service<
 }) {
   static readonly layer = Layer.effect(this, this.make);
 }
+
+// The full error also carries the request that was sent.
+const describe = (cause: unknown) =>
+  cause instanceof FilesError
+    ? { code: cause.code, message: cause.message }
+    : cause;
 ```
 
 ## Handle attachments
@@ -138,7 +153,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Api, Forbidden, Invalid, NotFound } from "@/shared/api";
 import { requireMember } from "./access";
 import { CurrentUser } from "./auth";
-import { Database, txid } from "./db";
+import { Database, type Tx, txid } from "./db";
 import { attachments, members, tasks } from "./db/schema";
 import { Storage } from "./storage";
 
@@ -154,16 +169,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "sign",
         Effect.fn("attachments.sign")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write(async (tx) => {
-            await requireMember(tx, payload.workspace_id, user.id);
-            // Without this, a member could upload over someone else's file.
-            const [existing] = await tx
-              .select({ id: attachments.id })
-              .from(attachments)
-              .where(eq(attachments.id, payload.id));
-            if (existing)
-              throw new Invalid({ message: "That already exists." });
-          });
+          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
           return yield* storage.signUpload(payload, payload.content_type);
         }),
       )
@@ -172,10 +178,8 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) =>
-            requireMember(tx, payload.workspace_id, user.id),
-          );
-          const size = yield* storage.sizeOf(payload);
+          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          const size = yield* storage.accept(payload);
           return yield* database.write(async (tx) => {
             await requireMember(tx, payload.workspace_id, user.id);
             const [task] = await tx
@@ -259,6 +263,20 @@ export const AttachmentsApi = HttpApiBuilder.group(
       );
   }),
 );
+
+/** A member may add files, but not replace one that is already attached. */
+async function requireNewFile(
+  tx: Tx,
+  file: { readonly id: string; readonly workspace_id: string },
+  userId: string,
+) {
+  await requireMember(tx, file.workspace_id, userId);
+  const [existing] = await tx
+    .select({ id: attachments.id })
+    .from(attachments)
+    .where(eq(attachments.id, file.id));
+  if (existing) throw new Invalid({ message: "That already exists." });
+}
 ```
 
 ```diff title=shared/api.ts
@@ -704,7 +722,7 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 +            id: crypto.randomUUID(),
 +            workspace_id: task.workspace_id,
 +            task_id: task.id,
-+            name: file.name.trim().slice(-200) || "File",
++            name: file.name.slice(-200).trim() || "File",
 +            size: file.size,
 +            uploaded_by: user.id,
 +            created_at: new Date(),
@@ -777,15 +795,20 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 -  const { members, tasks, workspaces, workspaceId } = useBoard();
 +  const { attachments, members, tasks, workspaces, workspaceId } = useBoard();
    const [openTaskId, setOpenTaskId] = useState<string | null>(null);
-   const {
+   const { data: rows, ...taskState } = useLiveQuery({
 @@
      query: (q) => q.from({ member: members }),
    });
-+  const { data: files } = useLiveQuery({
++  const { data: files, ...fileState } = useLiveQuery({
 +    query: (q) => q.from({ file: attachments }),
 +  });
-   const { data: mine } = useLiveQuery({
+   const { data: mine, ...workspaceState } = useLiveQuery({
      query: (q) => q.from({ workspace: workspaces }),
+   });
+-  const stopped = [taskState, memberState, workspaceState].some(
++  const stopped = [taskState, memberState, fileState, workspaceState].some(
+     ({ status, isSyncError }) => status === "error" || isSyncError,
+   );
 @@
                        (p) => p.user_id === task.assignee_id,
                      )}
@@ -814,4 +837,4 @@ bun run dev
 2. Attach a file over 10 MB. It disappears again, with a message.
 3. Copy the link of a file and open it in a browser that is signed in as someone outside the workspace. The answer is 404.
 
-If someone closes the page between the upload and the row, the file stays in the bucket without a row. Those files are private and unused. Delete them on a schedule if they add up.
+If someone closes the page after the upload and before the row, the file stays under `pending/` in the bucket. Nothing uses those files, so you can delete old ones on a schedule.

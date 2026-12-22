@@ -37,7 +37,9 @@ const Day = Schema.String.check(
   // Turns February 31 into March, so it no longer matches.
   Schema.makeFilter((day) => {
     const date = new Date(`${day}T00:00:00Z`);
-    return date.getTime() > 0 && date.toISOString().startsWith(day);
+    return (
+      Number.isFinite(date.getTime()) && date.toISOString().startsWith(day)
+    );
   }),
 );
 
