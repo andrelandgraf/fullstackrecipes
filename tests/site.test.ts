@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { readdir } from "node:fs/promises";
 
 import { GET as getRecipe } from "@/app/api/recipes/[slug]/route";
 import { GET as getIndex } from "@/app/llms.txt/route";
 import { GET as getMarkdown } from "@/app/md/[[...path]]/route";
+import { GET as getRegistryFile } from "@/app/r/[file]/route";
 import { findPage, pages, recipes, removed, SITE_URL } from "@/lib/recipes";
 import published from "./published-slugs.json";
 
@@ -71,14 +71,27 @@ describe("published slugs", () => {
 });
 
 describe("shadcn registry", () => {
-  it("keeps the published files", async () => {
-    expect((await readdir("public/r")).sort()).toEqual([
-      "assert.json",
-      "durable-agent.json",
-      "logger.json",
-      "registry.json",
-      "use-resumable-chat.json",
-      "workflow-stream.json",
-    ]);
+  const get = (file: string) =>
+    getRegistryFile(new Request(SITE_URL), {
+      params: Promise.resolve({ file }),
+    });
+
+  for (const file of [
+    "assert.json",
+    "durable-agent.json",
+    "logger.json",
+    "registry.json",
+    "use-resumable-chat.json",
+    "workflow-stream.json",
+  ]) {
+    it(`says that ${file} is gone`, async () => {
+      const response = await get(file);
+      expect(response.status).toBe(410);
+      expect((await response.json()).message).toContain(`${SITE_URL}/llms.txt`);
+    });
+  }
+
+  it("answers 404 for a file that never existed", async () => {
+    expect((await get("never-existed.json")).status).toBe(404);
   });
 });

@@ -8,8 +8,7 @@ templates/fullstackrecipe/  the starter app, with its own README and AGENTS.md
 src/                        the website
 src/lib/recipes.ts          titles, order, and where removed pages point
 scripts/recipes.ts          compares the recipes with the starter
-skills/                     published agent skills
-public/r/                   published shadcn registry files
+skills/                     the published agent skill
 ```
 
 ## The website
@@ -50,5 +49,5 @@ To run the starter, follow `templates/fullstackrecipe/README.md`.
 People and agents have these addresses in prompts and scripts:
 
 - `/recipes/<slug>`, `/recipes/<slug>.md` and `/api/recipes/<slug>`. When you remove a recipe, add its slug to `removed` in `src/lib/recipes.ts`.
-- `/r/*.json` and the older folders in `skills/`. They belong to an earlier version of the recipes. The site doesn't link to them anymore, but they still install.
+- `/r/*.json`, the shadcn registry of an earlier version. These answer 410.
 - `templates/fullstackrecipe`, which the clone command and the demo deployment use.
