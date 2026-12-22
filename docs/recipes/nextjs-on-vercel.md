@@ -1,158 +1,135 @@
-## Create the Next.js App
+You need [Bun](https://bun.sh) 1.4 or later and Node.js 22.18 or later. Bun installs packages and runs scripts. Node.js runs the app, locally and on Vercel.
 
-Initialize a new Next.js application:
+## Create the project
 
 ```bash
-bunx create-next-app@latest my-app --ts --tailwind --react-compiler --no-linter --src-dir --app --use-bun
+bunx create-next-app@16.5.3 my-app --ts --tailwind --app --use-bun --no-eslint --react-compiler --empty --import-alias "@/*" --no-agent-feedback --yes
 cd my-app
 ```
 
-This command uses the following recommended options: TypeScript and Tailwind CSS for type safety and utility-first styling, enables the React Compiler for automatic optimizations, skips linter configuration (can be added later if needed), organizes code inside a `src/` directory for cleaner project structure, uses the App Router, and bootstraps with Bun as the package manager.
+Every path in these recipes is relative to `my-app`.
 
-## Add Next.js & Vercel MCP Servers
+## Add the scripts
 
-Add MCP (Model Context Protocol) servers so your coding agent can debug Next.js and manage Vercel. `bunx add-mcp` updates all detected agents automatically; if none are detected, add `-a cursor -a codex`.
-
-```bash
-bunx add-mcp https://mcp.vercel.com
-bunx add-mcp next-devtools-mcp@latest
-```
-
-| Server          | Description                                                      |
-| --------------- | ---------------------------------------------------------------- |
-| `vercel`        | Manage Vercel projects, deployments, and search Vercel docs      |
-| `next-devtools` | Next.js development tools for debugging, routing, and build info |
-
-> **Vercel MCP:** On first connection, Cursor will show a "Needs login" prompt. Click it to authorize access to your Vercel account. For project-specific context, use `https://mcp.vercel.com/<teamSlug>/<projectSlug>` instead.
-
-## Install React & Design Agent Skills
-
-Install skills that teach your coding agent React/Next.js patterns and web design best practices. `bunx skills add` updates all detected agents; if none are detected, add `-a cursor -a codex`.
+Prettier formats the code and TypeScript checks it. `next typegen` writes the types of your routes, so it has to run before `tsc`.
 
 ```bash
-bunx skills add vercel-labs/agent-skills -s web-design-guidelines -a cursor -a codex -y
-bunx skills add vercel-labs/agent-skills -s vercel-react-best-practices -a cursor -a codex -y
+bun add -d prettier@^3.6.2
+npm pkg set name="project-board" engines.node=">=22.18"
+npm pkg set scripts.typecheck="next typegen && tsc --noEmit" scripts.fmt="prettier --write ." scripts.fmt:check="prettier --check ."
 ```
 
-| Skill                         | Description                                    |
-| ----------------------------- | ---------------------------------------------- |
-| `web-design-guidelines`       | Web design best practices for UI/UX            |
-| `vercel-react-best-practices` | React patterns and conventions for Vercel apps |
+```text title=.prettierignore
+.next
+next-env.d.ts
+bun.lock
+components/ui
+server/db/migrations
+```
 
-## Setup Vercel Configuration
+The next recipes create a `.neon` file, which records the Neon branch this folder is linked to, and an `.env.example`. Replace `.gitignore`, so the first stays out of git and the second doesn't:
 
-Install the Vercel config package to programatically configure the Vercel project:
+```text title=.gitignore
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# neon
+.neon
+
+# keep the template
+!.env.example
+```
+
+## Tell your coding agent the rules
+
+These are the rules the finished app follows. Write them down now, so your agent keeps to them in every later recipe. `next dev` maintains the two marked blocks at the end.
+
+```md title=AGENTS.md
+# Working on this app
+
+Read `README.md` for the layout and commands. Next.js, Effect, TanStack DB and Neon Realtime all change quickly, so check the installed version in `node_modules` before you write against an API.
+
+## Rules
+
+- Components read and write collections in `collections/`. They don't call `fetch`. The exceptions are invites and the assistant, which aren't rows.
+- Access rules live in queries. Every live query in `server/realtime.ts` joins the user's own `members` row, and every write calls `requireMember` or `requireOwner` in the same transaction. Keep row-level security off: Realtime rejects tables that use it.
+- A write returns the transaction id from its own `RETURNING`, or `null` when nothing changed.
+- Read the session with `getUser()` in a page or route handler, before any Effect runs. Next.js request functions throw to signal a dynamic page, and an Effect would turn that into a failure.
+- Browser code imports only types from `shared/` and `server/`. `bun run check:bundle` fails otherwise.
+- `effect` is pinned to an exact version, because its HTTP API modules may change in a minor release.
+- Column names and their keys in `server/db/schema.ts` are snake_case. Live rows are keyed by column name.
+- After changing `neon.ts`, run `neon deploy`. After changing the schema, run `bun run db:generate` and `bun run db:migrate`.
+
+## Before you finish
+
+Run `bun run typecheck`, `bun run fmt`, and the tests against a running app. Try the change in two browser windows signed in as two people.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
+```
+
+## Check
 
 ```bash
-bun add -D @vercel/config
+bun run fmt
+bun run typecheck
+bun run dev
 ```
 
-Create the `vercel.ts` file:
+<http://localhost:3000> shows "Hello world!". Keep port 3000 free for this app: sign-in and Realtime both check the address.
 
-```typescript
-// vercel.ts
-import type { VercelConfig } from "@vercel/config/v1";
-
-export const config: VercelConfig = {};
-```
-
-## Configure Bun as the Runtime on Vercel (Optional)
-
-Using Bun both as the package manager and runtime provides a consistent development experience. To configure Bun as the runtime on Vercel, add the following to the `vercel.ts` file:
-
-```typescript
-// vercel.ts
-import type { VercelConfig } from "@vercel/config/v1";
-
-export const config: VercelConfig = {
-  bunVersion: "1.x",
-};
-```
-
-Add Bun types for better TypeScript support:
-
-```bash
-bun add -D @types/bun
-```
-
-## Install GitHub CLI
-
-Install the GitHub CLI to manage your GitHub repositories:
-
-```bash
-brew install gh
-```
-
-Login to your GitHub account:
-
-```bash
-gh auth login
-```
-
-## Create GitHub Repository
-
-Initialize git and create a new GitHub repository inside the project root:
-
-```bash
-# Create GitHub repository and push
-gh repo create my-app --public --source=. --push
-```
-
-The `gh repo create` command:
-
-- Creates a new repository on GitHub
-- Sets the remote origin
-- Pushes your local code
-
-Use `--private` instead of `--public` for a private repository.
-
-## Install Vercel CLI
-
-Install the Vercel CLI globally to manage your Vercel projects:
-
-```bash
-bun add -g vercel
-```
-
-Authenticate with Vercel:
-
-```bash
-vercel login
-```
-
-## Deploy to Vercel
-
-Link your project to Vercel and deploy:
-
-```bash
-# Deploy to Vercel (creates project on first run)
-vercel
-```
-
-On first run, you'll be prompted to:
-
-- Set up and deploy the project
-- Link to an existing project or create a new one
-- Configure project settings
-
-### Connect Git for Automatic Deployments
-
-Connect your GitHub repository to enable automatic deployments on push:
-
-```bash
-vercel git connect
-```
-
-This links your local Git repository to your Vercel project, enabling:
-
-- Automatic deployments on push to main branch
-- Preview deployments for pull requests
-- Deployment status checks on GitHub
-
-## Deployment Workflow
-
-After initial setup, your workflow is:
-
-1. **Develop locally**: `bun run dev`
-2. **Commit and push**: `git push origin main`
-3. **Automatic deployment**: Vercel deploys on push
+Commit the result. A commit after each recipe makes the next one easy to review.

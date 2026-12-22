@@ -1,3 +1,9 @@
-# The fullstackrecipe template is a self-contained app with its own
-# prettier/fallow tooling. Format it from inside templates/fullstackrecipe.
-templates/
+.next
+next-env.d.ts
+bun.lock
+public
+# Published skills for the previous stack. Kept unchanged so installs work.
+skills
+!skills/use-fullstackrecipes
+# The starter has its own formatter setup.
+templates

@@ -1,51 +1,34 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { NuqsAdapter } from "nuqs/adapters/next/app";
+import { ThemeProvider } from "next-themes";
+
+import { SiteHeader } from "@/components/site-header";
+import { SITE_URL } from "@/lib/recipes";
 import "./globals.css";
-import { ThemeProvider } from "@/components/themes/provider";
-import { Toaster } from "@/components/ui/sonner";
-import { Analytics } from "@vercel/analytics/next";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: {
-    default: "Fullstack Recipes",
-    template: "%s | Fullstack Recipes",
-  },
+  metadataBase: new URL(SITE_URL),
+  title: { default: "Full Stack Recipes", template: "%s | Full Stack Recipes" },
   description:
-    "Build better full stack apps with fullstackrecipe skills and setup instructions for your coding agent.",
+    "Step-by-step instructions that take a coding agent from an empty folder to a working full stack app.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <NuqsAdapter>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
-            {children}
-            <Toaster richColors position="top-center" />
-          </ThemeProvider>
-        </NuqsAdapter>
+    <html
+      lang="en"
+      className={`${sans.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="antialiased">
+        <ThemeProvider attribute="class" disableTransitionOnChange>
+          <SiteHeader />
+          {children}
+        </ThemeProvider>
         <Analytics />
       </body>
     </html>

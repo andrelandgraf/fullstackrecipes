@@ -1,38 +1,20 @@
-import { NextResponse } from "next/server";
-import { getItemBySlug, getRedirectSlug } from "@/lib/recipes/data";
-import { loadRecipeMarkdown } from "@/lib/recipes/loader";
+import { lookup } from "@/lib/markdown";
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ slug: string }> },
+  { params }: RouteContext<"/api/recipes/[slug]">,
 ) {
-  const { slug } = await params;
-  const item = getItemBySlug(slug);
-
-  if (!item) {
-    // Check if this is an old slug that should redirect
-    const redirectSlug = getRedirectSlug(slug);
-    if (redirectSlug) {
-      const url = new URL(request.url);
-      url.pathname = `/api/recipes/${redirectSlug}`;
-      return NextResponse.redirect(url, 301);
-    }
-    return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+  const result = await lookup((await params).slug);
+  if (result.status === 404) {
+    return Response.json({ error: "Recipe not found" }, { status: 404 });
   }
-
-  // Return transformed markdown (custom tags expanded for agent consumption)
-  const content = await loadRecipeMarkdown(item);
-
-  // Return raw markdown if Accept header prefers text/plain or text/markdown
-  const acceptHeader = request.headers.get("Accept") || "";
-  if (
-    acceptHeader.includes("text/plain") ||
-    acceptHeader.includes("text/markdown")
-  ) {
-    return new Response(content, {
+  const { markdown, status } = result;
+  const accept = request.headers.get("Accept") ?? "";
+  if (accept.includes("text/plain") || accept.includes("text/markdown")) {
+    return new Response(markdown, {
+      status,
       headers: { "Content-Type": "text/markdown; charset=utf-8" },
     });
   }
-
-  return NextResponse.json({ content });
+  return Response.json({ content: markdown }, { status });
 }
