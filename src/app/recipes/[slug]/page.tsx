@@ -1,147 +1,62 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
-import {
-  getAllItems,
-  getItemBySlug,
-  getCookbookRecipes,
-  getRequiredItems,
-  isCookbook,
-  isSkillRecipe,
-  getSkillsInstallCommandForSlugs,
-  getRedirectSlug,
-  recipeRedirects,
-} from "@/lib/recipes/data";
-import {
-  loadRecipeContent,
-  getCookbookTableOfContents,
-} from "@/lib/recipes/loader";
-import { RecipeHeader } from "@/components/recipes/header";
-import { MarkdownBlock } from "@/components/docs/markdown-block";
-import { CopyableCodeBox } from "@/components/code/copyable-code-box";
-import { RelatedRecipes } from "@/components/recipes/related";
-import { CookbookRecipes } from "@/components/recipes/cookbook-recipes";
-import { serializeRecipes, serializeItems } from "@/lib/recipes/serialize";
-import { DetailWrapper } from "@/components/recipes/detail-wrapper";
-import { RecipeSidebar } from "@/components/recipes/sidebar";
+import Link from "next/link";
+import { notFound } from "next/navigation";
 
-type Props = {
-  params: Promise<{ slug: string }>;
-};
+import { CopyButton } from "@/components/copy-button";
+import { Markdown } from "@/components/markdown";
+import { loadBody, loadPage } from "@/lib/markdown";
+import { findPage, pages, recipes } from "@/lib/recipes";
 
-export async function generateStaticParams() {
-  const items = getAllItems();
-  const redirectSlugs = Object.keys(recipeRedirects);
-  return [
-    ...items.map((item) => ({ slug: item.slug })),
-    ...redirectSlugs.map((slug) => ({ slug })),
-  ];
+type Props = PageProps<"/recipes/[slug]">;
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return pages.map(({ slug }) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  let item = getItemBySlug(slug);
-
-  // Handle redirects - use target item's metadata
-  if (!item) {
-    const redirectSlug = getRedirectSlug(slug);
-    if (redirectSlug) {
-      item = getItemBySlug(redirectSlug);
-    }
-  }
-
-  if (!item) {
-    return {
-      title: "Recipe Not Found",
-      description: "The requested recipe could not be found.",
-    };
-  }
-
+  const page = findPage(slug);
   return {
-    title: item.title,
-    description: item.description,
+    title: page?.title,
+    description: page?.description,
+    alternates: { canonical: `/recipes/${slug}` },
   };
 }
 
 export default async function RecipePage({ params }: Props) {
-  const { slug } = await params;
-  const item = getItemBySlug(slug);
-
-  if (!item) {
-    // Check if this is an old slug that should redirect
-    const redirectSlug = getRedirectSlug(slug);
-    if (redirectSlug) {
-      redirect(`/recipes/${redirectSlug}`);
-    }
-    notFound();
-  }
-
-  const content = await loadRecipeContent(item);
-  const requiredItems = getRequiredItems(item);
-  const cookbookRecipes = isCookbook(item) ? getCookbookRecipes(item) : [];
-  const tableOfContents = isCookbook(item)
-    ? getCookbookTableOfContents(item)
-    : [];
-
-  const isSkill = !isCookbook(item) && isSkillRecipe(item);
-  const skillInstallCommand = isSkill
-    ? getSkillsInstallCommandForSlugs([item.slug])
-    : "";
-
-  const hasPreContent =
-    requiredItems.length > 0 ||
-    isSkill ||
-    (isCookbook(item) && cookbookRecipes.length > 0);
-  const hasSidebar = tableOfContents.length > 0;
+  const page = findPage((await params).slug);
+  if (!page) notFound();
+  const index = recipes.indexOf(page);
+  const next = index >= 0 ? recipes[index + 1] : undefined;
 
   return (
-    <DetailWrapper slug={item.slug}>
-      <div className="min-h-screen bg-background">
-        <RecipeHeader
-          title={item.title}
-          description={item.description}
-          tags={item.tags}
-          icon={item.icon}
-          isCookbook={isCookbook(item)}
-          recipeCount={cookbookRecipes.length}
-        />
-        <div
-          className={
-            hasSidebar
-              ? "mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8"
-              : "mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8"
-          }
-        >
-          <div className={hasSidebar ? "flex gap-12" : ""}>
-            <main className={hasSidebar ? "min-w-0 flex-1" : ""}>
-              <RelatedRecipes
-                requiredItems={serializeItems(requiredItems)}
-                isCookbook={isCookbook(item)}
-              />
-              {isSkill && (
-                <div className={requiredItems.length > 0 ? "mt-6" : ""}>
-                  <p className="mb-2 text-sm font-medium text-foreground">
-                    Install this skill
-                  </p>
-                  <CopyableCodeBox code={skillInstallCommand} />
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Installs the skill so your agent retains these patterns for
-                    day-to-day work.
-                  </p>
-                </div>
-              )}
-              {requiredItems.length > 0 &&
-                isCookbook(item) &&
-                cookbookRecipes.length > 0 && <div className="my-6" />}
-              {isCookbook(item) && cookbookRecipes.length > 0 && (
-                <CookbookRecipes recipes={serializeRecipes(cookbookRecipes)} />
-              )}
-              {hasPreContent && <div className="my-8 border-t border-border" />}
-              <MarkdownBlock content={content} />
-            </main>
-            {hasSidebar && <RecipeSidebar tableOfContents={tableOfContents} />}
-          </div>
-        </div>
+    <main className="mx-auto w-full max-w-3xl px-5 pt-10 pb-24">
+      <div className="mb-10 space-y-4 border-b pb-8">
+        {index >= 0 && (
+          <p className="text-sm text-muted-foreground">
+            Step {index + 1} of {recipes.length}
+          </p>
+        )}
+        <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+          {page.title}
+        </h1>
+        <p className="text-lg text-pretty text-muted-foreground">
+          {page.description}
+        </p>
+        <CopyButton text={await loadPage(page)}>Copy as Markdown</CopyButton>
       </div>
-    </DetailWrapper>
+      <Markdown content={await loadBody(page)} />
+      {next && (
+        <Link
+          href={`/recipes/${next.slug}`}
+          className="mt-14 block rounded-xl border p-5 hover:bg-card"
+        >
+          <span className="text-sm text-muted-foreground">Next step</span>
+          <span className="block font-medium">{next.title}</span>
+        </Link>
+      )}
+    </main>
   );
 }

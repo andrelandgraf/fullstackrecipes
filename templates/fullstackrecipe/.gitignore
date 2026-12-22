@@ -32,15 +32,16 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
-!.env.example
 
 # vercel
 .vercel
 
-# Playwright
-test-results/
-playwright-report/
-
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# neon
+.neon
+
+# keep the template
+!.env.example

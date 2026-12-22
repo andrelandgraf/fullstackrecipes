@@ -1,103 +1,60 @@
-# Fullstack Recipe Template
+# Project board
 
-The complete [fullstackrecipes.com](https://fullstackrecipes.com) stack in a single Next.js starter: authentication, AI chat with durable resumable workflows, Stripe subscriptions, typed environment config, Postgres + Drizzle, logging, error monitoring, analytics, feature flags, and a full test setup.
+A team project board to start your own app from: sign-in, workspaces with owners and members, live tasks, private files, a daily digest, and an assistant that answers questions about the board.
 
-## Quick Start
+Next.js on Vercel, Effect for the backend, TanStack DB for data in the browser, and [Neon](https://neon.com) for everything behind it: Lakebase Postgres, Managed Better Auth, Realtime, Object Storage, Functions and the AI Gateway.
 
-1. **Clone and install:**
+[Full Stack Recipes](https://fullstackrecipes.com) builds this app step by step and explains each part.
 
-   ```bash
-   npx tiged andrelandgraf/fullstackrecipes/templates/fullstackrecipe#main my-app
-   cd my-app
-   bun install
-   ```
+## Start
 
-2. **Set up environment variables:**
+You need [Bun](https://bun.sh), Node.js 22.18 or later, and a Neon account.
 
-   ```bash
-   cp .env.example .env.development
-   ```
+```bash
+npx tiged andrelandgraf/fullstackrecipes/templates/fullstackrecipe#main my-app
+cd my-app
+bun install
+npm install -g neon
 
-   Fill in the values (see `.env.example` for the full list and comments):
-   - Neon database URL (from [Neon Console](https://console.neon.tech))
-   - Better Auth secret (`openssl rand -base64 32`)
-   - Resend API key (from [resend.com/api-keys](https://resend.com/api-keys))
-   - AI Gateway API key or Vercel OIDC token
-   - Stripe keys + webhook secret (optional, for billing)
-   - Sentry DSN/org/project (optional, for monitoring)
+neon login
+neon link        # create a project in aws-us-east-2
+neon deploy      # turns on the services in neon.ts and writes .env.local
+printf 'NEON_AUTH_COOKIE_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env.local
+bun run db:migrate
+bun run dev
+```
 
-3. **Generate schema and run migrations:**
+Open <http://localhost:3000> and create an account. The port matters: `neon.ts` lists the origins that may connect to Realtime.
 
-   ```bash
-   bun run db:generate
-   bun run db:migrate
-   ```
+The assistant needs AI Gateway credits, which you buy on the Billing page of the Neon Console. Everything else works without them.
 
-4. **Start the development server:**
+Realtime is in beta. The [query collection fallback](https://fullstackrecipes.com/recipes/realtime-collections#without-realtime) loads the same collections from an API route.
 
-   ```bash
-   bun run dev
-   ```
+## Where things are
 
-## What's Included
+```
+neon.ts            the Neon services this app uses
+proxy.ts           sends signed-out visitors to the sign-in page
+app/               pages, and two API routes: auth and everything else
+shared/api.ts      the API: paths, inputs, outputs and errors
+server/            the backend, one file per part of the API
+server/access.ts   who may do what
+server/db/         schema, migrations and the Database service
+collections/       one TanStack DB collection per file
+components/        the interface
+functions/         code that runs as a Neon Function
+tests/             API tests that run against a real branch
+```
 
-| Capability        | Stack                                                      |
-| ----------------- | ---------------------------------------------------------- |
-| Framework         | Next.js 16 (App Router) + React Compiler                   |
-| UI                | Tailwind v4 + shadcn/ui + next-themes                      |
-| Auth              | Better Auth (email/password, verification, profile)        |
-| Database          | Neon Postgres + Drizzle ORM (node-postgres pool)           |
-| AI                | AI SDK v6 + ai-elements + Vercel AI Gateway                |
-| Durable execution | Workflow Development Kit (resumable AI streams)            |
-| Payments          | Stripe subscriptions with webhook sync                     |
-| Email             | Resend + React Email                                       |
-| Typed config      | better-env config schema + validation                      |
-| Logging           | pino (workflow-safe)                                       |
-| Monitoring        | Sentry (server, edge, client, pino integration)            |
-| Analytics         | Vercel Web Analytics                                       |
-| Feature flags     | Flags SDK                                                  |
-| URL state         | nuqs                                                       |
-| OG images         | `next/og` opengraph-image convention                       |
-| Testing           | bun:test (unit + integration) + Playwright + Neon branches |
+## Commands
 
-## Pages
+| Command                                 | What it does                                              |
+| --------------------------------------- | --------------------------------------------------------- |
+| `bun run dev`                           | Starts the app on port 3000                               |
+| `bun run db:generate`                   | Writes a migration after you change `server/db/schema.ts` |
+| `bun run db:migrate`                    | Applies migrations to the linked branch                   |
+| `bun run test`                          | Runs the API tests against the running app                |
+| `bun run typecheck`                     | Checks types                                              |
+| `bun run build && bun run check:bundle` | Builds, and checks that Effect stays on the server        |
 
-| Route              | Description                       |
-| ------------------ | --------------------------------- |
-| `/`                | Branded home with theme toggle    |
-| `/chats`           | List of the user's chats          |
-| `/chats/[chatId]`  | Individual chat with the AI agent |
-| `/settings`        | Subscription + usage (Stripe)     |
-| `/profile`         | Account settings (protected)      |
-| `/sign-in`         | Sign in with email/password       |
-| `/sign-up`         | Create a new account              |
-| `/forgot-password` | Request a password reset          |
-| `/reset-password`  | Set a new password                |
-| `/verify-email`    | Verify an email address           |
-
-## Scripts
-
-| Command                    | Description                               |
-| -------------------------- | ----------------------------------------- |
-| `bun run dev`              | Start the development server              |
-| `bun run dev:stripe`       | Forward Stripe webhooks (local)           |
-| `bun run build`            | Build for production                      |
-| `bun run typecheck`        | Type-check the project                    |
-| `bun run fmt`              | Format with Prettier                      |
-| `bun run fallow`           | Code-health analysis                      |
-| `bun run db:generate`      | Generate auth schema + Drizzle migrations |
-| `bun run db:migrate`       | Run database migrations                   |
-| `bun run db:studio`        | Open Drizzle Studio                       |
-| `bun run test`             | Run all tests on an isolated Neon branch  |
-| `bun run test:unit`        | Run unit tests                            |
-| `bun run test:integration` | Run integration tests                     |
-| `bun run test:playwright`  | Run Playwright tests                      |
-| `bun run env:validate`     | Validate environment variables            |
-
-## Learn More
-
-- [fullstackrecipes.com](https://fullstackrecipes.com) — recipes and cookbooks
-- [Workflow Development Kit](https://useworkflow.dev/docs) — durable execution
-- [AI SDK](https://sdk.vercel.ai/docs) — Vercel AI SDK
-- [Better Auth](https://www.better-auth.com) — authentication
-- [Drizzle ORM](https://orm.drizzle.team) — TypeScript ORM
+[Test and deploy](https://fullstackrecipes.com/recipes/testing) covers test branches and the Vercel setup.
