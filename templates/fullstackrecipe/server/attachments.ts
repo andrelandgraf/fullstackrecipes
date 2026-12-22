@@ -35,8 +35,9 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          const run = Effect.runPromiseWith(yield* Effect.context<never>());
-          return yield* database.write(async (tx) => {
+          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          const { key, size } = yield* storage.accept(payload);
+          const attach = database.write(async (tx) => {
             await requireMember(tx, payload.workspace_id, user.id);
             const [task] = await tx
               .select({ id: tasks.id })
@@ -51,21 +52,21 @@ export const AttachmentsApi = HttpApiBuilder.group(
             if (!task) {
               throw new NotFound({ message: "That task no longer exists." });
             }
-            // The row and the lock on the task come first. So a second call for
-            // the same file, or a task that is being deleted, can't leave a
-            // moved file behind or replace this one.
-            await tx
-              .insert(attachments)
-              .values({ ...payload, size: 0, uploaded_by: user.id });
-            const size = await run(storage.accept(payload));
             const [row] = await tx
-              .update(attachments)
-              .set({ size })
-              .where(eq(attachments.id, payload.id))
+              .insert(attachments)
+              .values({ ...payload, file_key: key, size, uploaded_by: user.id })
               .returning({ txid });
             return { txid: row?.txid ?? null };
           });
+          // Refused after all, for example because the task was just deleted.
+          return yield* attach.pipe(
+            Effect.tapErrorTag(["Invalid", "NotFound"], () =>
+              storage.remove([key]),
+            ),
+          );
         }),
+        // Finishes even if the browser leaves after the file was moved.
+        { uninterruptible: true },
       )
       .handle(
         "download",
@@ -74,8 +75,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
           const [file] = yield* database.read((db) =>
             db
               .select({
-                id: attachments.id,
-                workspace_id: attachments.workspace_id,
+                file_key: attachments.file_key,
                 name: attachments.name,
               })
               .from(attachments)
@@ -92,7 +92,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
             return yield* new NotFound({ message: "File not found." });
           }
           return HttpServerResponse.redirect(
-            yield* storage.signDownload(file, file.name),
+            yield* storage.signDownload(file.file_key, file.name),
             { headers: { "cache-control": "private, no-store" } },
           );
         }),
@@ -119,7 +119,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
               .returning({ txid });
             return { file, txid: row?.txid ?? null };
           });
-          yield* storage.remove([removed.file]);
+          yield* storage.remove([removed.file.file_key]);
           return { txid: removed.txid };
         }),
         // Deletes the file even if the browser leaves after the row is gone.

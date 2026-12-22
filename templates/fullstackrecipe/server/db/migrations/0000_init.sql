@@ -3,6 +3,7 @@ CREATE TABLE "attachments" (
 	"workspace_id" uuid NOT NULL,
 	"task_id" uuid NOT NULL,
 	"name" text NOT NULL,
+	"file_key" text NOT NULL,
 	"size" integer NOT NULL,
 	"uploaded_by" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL

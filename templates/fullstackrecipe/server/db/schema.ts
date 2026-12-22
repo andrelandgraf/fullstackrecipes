@@ -82,6 +82,8 @@ export const attachments = pgTable(
     workspace_id,
     task_id: uuid().notNull(),
     name: text().notNull(),
+    // Where the file is in the bucket.
+    file_key: text().notNull(),
     size: integer().notNull(),
     uploaded_by: text().notNull(),
     created_at,

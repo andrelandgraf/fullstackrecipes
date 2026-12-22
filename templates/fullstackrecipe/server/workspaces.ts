@@ -60,17 +60,15 @@ export const WorkspacesApi = HttpApiBuilder.group(
           const user = yield* CurrentUser;
           const removed = yield* database.write(async (tx) => {
             await requireOwner(tx, params.id, user.id);
-            // Waits for uploads that are being attached, so the list has them.
+            // Every write locks the caller's row, so this waits for the ones that
+            // are running. The list then has their files.
             await tx
-              .select({ id: workspaces.id })
-              .from(workspaces)
-              .where(eq(workspaces.id, params.id))
+              .select({ user_id: members.user_id })
+              .from(members)
+              .where(eq(members.workspace_id, params.id))
               .for("update");
             const files = await tx
-              .select({
-                id: attachments.id,
-                workspace_id: attachments.workspace_id,
-              })
+              .select({ key: attachments.file_key })
               .from(attachments)
               .where(eq(attachments.workspace_id, params.id));
             const [row] = await tx
@@ -79,7 +77,7 @@ export const WorkspacesApi = HttpApiBuilder.group(
               .returning({ txid });
             return { files, txid: row?.txid ?? null };
           });
-          yield* storage.remove(removed.files);
+          yield* storage.remove(removed.files.map((file) => file.key));
           return { txid: removed.txid };
         }),
         // Deletes the files even if the browser leaves after the rows are gone.

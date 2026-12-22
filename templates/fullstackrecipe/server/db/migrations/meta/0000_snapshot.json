@@ -1,5 +1,5 @@
 {
-  "id": "bae05978-133b-45e5-b38c-acb8ffc96fcd",
+  "id": "e781c484-39c6-4de9-b0d5-f6ae4f6ec58c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -28,6 +28,12 @@
         },
         "name": {
           "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_key": {
+          "name": "file_key",
           "type": "text",
           "primaryKey": false,
           "notNull": true

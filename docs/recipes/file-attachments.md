@@ -2,7 +2,7 @@ Files go from the browser straight to a private [Object Storage](https://neon.co
 
 1. The browser asks for an upload address. The server checks membership and signs one that accepts up to 10 MB.
 2. The browser uploads the file.
-3. The browser asks for the row. The server checks membership again, reads the size from the stored file instead of believing the browser, and moves the file to its final place. The upload address keeps working for two minutes, and it can't reach that place.
+3. The browser asks for the row. The server checks membership again, moves the file to its final place, and reads the size there instead of believing the browser. The upload address keeps working for two minutes, and it can't reach that place.
 
 ## Create the bucket
 
@@ -32,13 +32,12 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 type FileRef = { readonly id: string; readonly workspace_id: string };
 
-// The workspace id is part of the key, and the server checked it, so a file
-// uploaded to one workspace can't be attached in another.
-const keyOf = (file: FileRef) => `${file.workspace_id}/${file.id}`;
-
 // An upload address works more than once until it expires. So uploads land
-// here, and `accept` moves them to a key that no browser can write to.
-const pendingKeyOf = (file: FileRef) => `pending/${keyOf(file)}`;
+// here, and `accept` moves them to a key that no browser can write to. The
+// server checked the workspace id, so a file uploaded to one workspace can't
+// be attached in another.
+const pendingKeyOf = (file: FileRef) =>
+  `pending/${file.workspace_id}/${file.id}`;
 
 // The bucket is private and its credential can read everything in it, so the
 // browser only ever gets a URL for one file, for a short time.
@@ -52,15 +51,15 @@ export class Storage extends Context.Service<
       { url: string; fields: Record<string, string> },
       Unavailable
     >;
-    /** Takes an uploaded file into use, and returns its size. */
+    /** Takes an uploaded file into use. */
     readonly accept: (
       file: FileRef,
-    ) => Effect.Effect<number, Invalid | Unavailable>;
+    ) => Effect.Effect<{ key: string; size: number }, Invalid | Unavailable>;
     readonly signDownload: (
-      file: FileRef,
+      key: string,
       name: string,
     ) => Effect.Effect<string, Unavailable>;
-    readonly remove: (files: readonly FileRef[]) => Effect.Effect<void>;
+    readonly remove: (keys: readonly string[]) => Effect.Effect<void>;
   }
 >()("app/Storage", {
   make: Effect.gen(function* () {
@@ -93,9 +92,12 @@ export class Storage extends Context.Service<
         }).pipe(Effect.withSpan("storage.sign_upload")),
       accept: (file) =>
         call(async () => {
+          // A new key each time, so two calls for one upload can't replace
+          // each other's file.
+          const key = `${file.workspace_id}/${crypto.randomUUID()}`;
           try {
-            await files.move(pendingKeyOf(file), keyOf(file));
-            return (await files.head(keyOf(file))).size;
+            await files.move(pendingKeyOf(file), key);
+            return { key, size: (await files.head(key)).size };
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;
@@ -103,27 +105,27 @@ export class Storage extends Context.Service<
             throw cause;
           }
         }).pipe(
-          Effect.flatMap((size) =>
-            typeof size === "number"
-              ? Effect.succeed(size)
+          Effect.flatMap((accepted) =>
+            accepted
+              ? Effect.succeed(accepted)
               : Effect.fail(new Invalid({ message: "The upload is missing." })),
           ),
           Effect.withSpan("storage.accept"),
         ),
-      signDownload: (file, name) =>
+      signDownload: (key, name) =>
         call(() =>
-          files.url(keyOf(file), {
+          files.url(key, {
             expiresIn: 60,
             // Always a download, so an uploaded HTML file never renders.
             responseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
           }),
         ).pipe(Effect.withSpan("storage.sign_download")),
       // The rows are already gone, so a failure here only leaves unused bytes.
-      remove: (refs) =>
-        refs.length === 0
+      remove: (keys) =>
+        keys.length === 0
           ? Effect.void
           : call(async () => {
-              const { errors } = await files.delete(refs.map(keyOf));
+              const { errors } = await files.delete([...keys]);
               if (errors?.length) throw errors;
             }).pipe(Effect.ignore, Effect.withSpan("storage.remove")),
     };
@@ -229,8 +231,9 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          const run = Effect.runPromiseWith(yield* Effect.context<never>());
-          return yield* database.write(async (tx) => {
+          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          const { key, size } = yield* storage.accept(payload);
+          const attach = database.write(async (tx) => {
             await requireMember(tx, payload.workspace_id, user.id);
             const [task] = await tx
               .select({ id: tasks.id })
@@ -245,21 +248,21 @@ export const AttachmentsApi = HttpApiBuilder.group(
             if (!task) {
               throw new NotFound({ message: "That task no longer exists." });
             }
-            // The row and the lock on the task come first. So a second call for
-            // the same file, or a task that is being deleted, can't leave a
-            // moved file behind or replace this one.
-            await tx
-              .insert(attachments)
-              .values({ ...payload, size: 0, uploaded_by: user.id });
-            const size = await run(storage.accept(payload));
             const [row] = await tx
-              .update(attachments)
-              .set({ size })
-              .where(eq(attachments.id, payload.id))
+              .insert(attachments)
+              .values({ ...payload, file_key: key, size, uploaded_by: user.id })
               .returning({ txid });
             return { txid: row?.txid ?? null };
           });
+          // Refused after all, for example because the task was just deleted.
+          return yield* attach.pipe(
+            Effect.tapErrorTag(["Invalid", "NotFound"], () =>
+              storage.remove([key]),
+            ),
+          );
         }),
+        // Finishes even if the browser leaves after the file was moved.
+        { uninterruptible: true },
       )
       .handle(
         "download",
@@ -268,8 +271,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
           const [file] = yield* database.read((db) =>
             db
               .select({
-                id: attachments.id,
-                workspace_id: attachments.workspace_id,
+                file_key: attachments.file_key,
                 name: attachments.name,
               })
               .from(attachments)
@@ -286,7 +288,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
             return yield* new NotFound({ message: "File not found." });
           }
           return HttpServerResponse.redirect(
-            yield* storage.signDownload(file, file.name),
+            yield* storage.signDownload(file.file_key, file.name),
             { headers: { "cache-control": "private, no-store" } },
           );
         }),
@@ -313,7 +315,7 @@ export const AttachmentsApi = HttpApiBuilder.group(
               .returning({ txid });
             return { file, txid: row?.txid ?? null };
           });
-          yield* storage.remove([removed.file]);
+          yield* storage.remove([removed.file.file_key]);
           return { txid: removed.txid };
         }),
         // Deletes the file even if the browser leaves after the row is gone.
@@ -454,10 +456,7 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
 +          const removed = yield* database.write(async (tx) => {
              await requireTasks(tx, payload.ids, user.id);
 +            const files = await tx
-+              .select({
-+                id: attachments.id,
-+                workspace_id: attachments.workspace_id,
-+              })
++              .select({ key: attachments.file_key })
 +              .from(attachments)
 +              .where(inArray(attachments.task_id, [...payload.ids]));
              const [row] = await tx
@@ -467,7 +466,7 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
 -            return { txid: row?.txid ?? null };
 +            return { files, txid: row?.txid ?? null };
            });
-+          yield* storage.remove(removed.files);
++          yield* storage.remove(removed.files.map((file) => file.key));
 +          return { txid: removed.txid };
          }),
 +        // Deletes the files even if the browser leaves after the rows are gone.
@@ -496,17 +495,15 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
 -          return yield* database.write(async (tx) => {
 +          const removed = yield* database.write(async (tx) => {
              await requireOwner(tx, params.id, user.id);
-+            // Waits for uploads that are being attached, so the list has them.
++            // Every write locks the caller's row, so this waits for the ones that
++            // are running. The list then has their files.
 +            await tx
-+              .select({ id: workspaces.id })
-+              .from(workspaces)
-+              .where(eq(workspaces.id, params.id))
++              .select({ user_id: members.user_id })
++              .from(members)
++              .where(eq(members.workspace_id, params.id))
 +              .for("update");
 +            const files = await tx
-+              .select({
-+                id: attachments.id,
-+                workspace_id: attachments.workspace_id,
-+              })
++              .select({ key: attachments.file_key })
 +              .from(attachments)
 +              .where(eq(attachments.workspace_id, params.id));
              const [row] = await tx
@@ -516,7 +513,7 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
 -            return { txid: row?.txid ?? null };
 +            return { files, txid: row?.txid ?? null };
            });
-+          yield* storage.remove(removed.files);
++          yield* storage.remove(removed.files.map((file) => file.key));
 +          return { txid: removed.txid };
          }),
 +        // Deletes the files even if the browser leaves after the rows are gone.

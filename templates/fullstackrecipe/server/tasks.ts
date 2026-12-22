@@ -86,10 +86,7 @@ export const TasksApi = HttpApiBuilder.group(
           const removed = yield* database.write(async (tx) => {
             await requireTasks(tx, payload.ids, user.id);
             const files = await tx
-              .select({
-                id: attachments.id,
-                workspace_id: attachments.workspace_id,
-              })
+              .select({ key: attachments.file_key })
               .from(attachments)
               .where(inArray(attachments.task_id, [...payload.ids]));
             const [row] = await tx
@@ -98,7 +95,7 @@ export const TasksApi = HttpApiBuilder.group(
               .returning({ txid });
             return { files, txid: row?.txid ?? null };
           });
-          yield* storage.remove(removed.files);
+          yield* storage.remove(removed.files.map((file) => file.key));
           return { txid: removed.txid };
         }),
         // Deletes the files even if the browser leaves after the rows are gone.

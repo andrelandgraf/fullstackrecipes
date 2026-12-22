@@ -8,13 +8,12 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 type FileRef = { readonly id: string; readonly workspace_id: string };
 
-// The workspace id is part of the key, and the server checked it, so a file
-// uploaded to one workspace can't be attached in another.
-const keyOf = (file: FileRef) => `${file.workspace_id}/${file.id}`;
-
 // An upload address works more than once until it expires. So uploads land
-// here, and `accept` moves them to a key that no browser can write to.
-const pendingKeyOf = (file: FileRef) => `pending/${keyOf(file)}`;
+// here, and `accept` moves them to a key that no browser can write to. The
+// server checked the workspace id, so a file uploaded to one workspace can't
+// be attached in another.
+const pendingKeyOf = (file: FileRef) =>
+  `pending/${file.workspace_id}/${file.id}`;
 
 // The bucket is private and its credential can read everything in it, so the
 // browser only ever gets a URL for one file, for a short time.
@@ -28,15 +27,15 @@ export class Storage extends Context.Service<
       { url: string; fields: Record<string, string> },
       Unavailable
     >;
-    /** Takes an uploaded file into use, and returns its size. */
+    /** Takes an uploaded file into use. */
     readonly accept: (
       file: FileRef,
-    ) => Effect.Effect<number, Invalid | Unavailable>;
+    ) => Effect.Effect<{ key: string; size: number }, Invalid | Unavailable>;
     readonly signDownload: (
-      file: FileRef,
+      key: string,
       name: string,
     ) => Effect.Effect<string, Unavailable>;
-    readonly remove: (files: readonly FileRef[]) => Effect.Effect<void>;
+    readonly remove: (keys: readonly string[]) => Effect.Effect<void>;
   }
 >()("app/Storage", {
   make: Effect.gen(function* () {
@@ -69,9 +68,12 @@ export class Storage extends Context.Service<
         }).pipe(Effect.withSpan("storage.sign_upload")),
       accept: (file) =>
         call(async () => {
+          // A new key each time, so two calls for one upload can't replace
+          // each other's file.
+          const key = `${file.workspace_id}/${crypto.randomUUID()}`;
           try {
-            await files.move(pendingKeyOf(file), keyOf(file));
-            return (await files.head(keyOf(file))).size;
+            await files.move(pendingKeyOf(file), key);
+            return { key, size: (await files.head(key)).size };
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;
@@ -79,27 +81,27 @@ export class Storage extends Context.Service<
             throw cause;
           }
         }).pipe(
-          Effect.flatMap((size) =>
-            typeof size === "number"
-              ? Effect.succeed(size)
+          Effect.flatMap((accepted) =>
+            accepted
+              ? Effect.succeed(accepted)
               : Effect.fail(new Invalid({ message: "The upload is missing." })),
           ),
           Effect.withSpan("storage.accept"),
         ),
-      signDownload: (file, name) =>
+      signDownload: (key, name) =>
         call(() =>
-          files.url(keyOf(file), {
+          files.url(key, {
             expiresIn: 60,
             // Always a download, so an uploaded HTML file never renders.
             responseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
           }),
         ).pipe(Effect.withSpan("storage.sign_download")),
       // The rows are already gone, so a failure here only leaves unused bytes.
-      remove: (refs) =>
-        refs.length === 0
+      remove: (keys) =>
+        keys.length === 0
           ? Effect.void
           : call(async () => {
-              const { errors } = await files.delete(refs.map(keyOf));
+              const { errors } = await files.delete([...keys]);
               if (errors?.length) throw errors;
             }).pipe(Effect.ignore, Effect.withSpan("storage.remove")),
     };

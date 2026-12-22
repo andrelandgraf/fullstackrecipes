@@ -370,15 +370,13 @@ describe("attachments", () => {
     const task = await addTask(owner);
     const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
     await uploadPending(member, file);
-    const attach = (task_id: string) =>
-      member.call("POST", "/attachments", {
-        ...file,
-        task_id,
-        name: "hello.txt",
-      });
-    expect((await attach(crypto.randomUUID())).status).toBe(404);
-    // The refused call left the upload in place.
-    expect((await attach(task.id)).status).toBe(200);
+    await owner.call("POST", "/tasks/delete", { ids: [task.id] });
+    const response = await member.call("POST", "/attachments", {
+      ...file,
+      task_id: task.id,
+      name: "hello.txt",
+    });
+    expect(response.status).toBe(404);
   });
 
   it("refuses a row without an uploaded file", async () => {
