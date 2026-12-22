@@ -255,10 +255,12 @@ const textOf = (parts: UIMessage["parts"]) =>
 /** The API answers with JSON. Other failures get a general message. */
 function messageOf(error: Error) {
   try {
-    return String(JSON.parse(error.message).message);
+    const { message } = JSON.parse(error.message);
+    if (typeof message === "string") return message;
   } catch {
-    return "The assistant couldn't answer.";
+    // Not JSON, for example when the connection failed.
   }
+  return "The assistant couldn't answer.";
 }
 
 /** The chat lives in memory: closing the sheet keeps it, a reload clears it. */

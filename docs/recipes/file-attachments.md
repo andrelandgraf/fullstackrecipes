@@ -494,8 +494,8 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
            const user = yield* CurrentUser;
 -          return yield* database.write(async (tx) => {
 +          const removed = yield* database.write(async (tx) => {
-+            // Every write locks the caller's row, so this waits for the ones that
-+            // are running. The list then has their files.
++            // Attaching a file locks the caller's row, so this waits until running
++            // ones are done. The list then has their files.
 +            await tx
 +              .select({ user_id: members.user_id })
 +              .from(members)

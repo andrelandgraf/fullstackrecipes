@@ -536,7 +536,7 @@ You have developed on the `main` branch of your Neon project so far. From here o
 2. Add the variables from `.env.example` to the Vercel project for Production, except `DATABASE_URL_UNPOOLED`, which is only for migrations. Take the values from `.env.local` while `main` is checked out, and create a new `NEON_AUTH_COOKIE_SECRET`.
 3. In the project settings, choose the function region closest to your Neon project. For `aws-us-east-2` that is `cle1`. Every request talks to the database several times, so distance adds up.
 4. Deploy, and note the address.
-5. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it:
+5. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it. `--update-existing` lets the deploy change a setting the branch already has:
 
    ```bash
    neon checkout main
@@ -544,7 +544,7 @@ You have developed on the `main` branch of your Neon project so far. From here o
    neon neon-auth domain add https://my-app.vercel.app
    ```
 
-6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy` when `neon.ts` or the digest changed, because Vercel doesn't deploy those.
+6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy --update-existing` when `neon.ts` or the digest changed, because Vercel doesn't deploy those.
 
 ### Preview deployments
 
@@ -557,7 +557,7 @@ neon credentials create --branch preview --name vercel-preview \
 neon env pull --branch preview --file .env.preview
 ```
 
-Add the values from `.env.preview` to the Vercel project for Preview, with another new `NEON_AUTH_COOKIE_SECRET`. A new branch also accepts the storage and AI Gateway credentials of `main`, and `neon env pull` writes those. Replace them with the ones the second command printed, which don't work on `main`: the token id is `AWS_ACCESS_KEY_ID`, the S3 secret is `AWS_SECRET_ACCESS_KEY`, and the API token is `NEON_AI_GATEWAY_TOKEN`.
+Add the values from `.env.preview` to the Vercel project for Preview, with another new `NEON_AUTH_COOKIE_SECRET`. `neon env pull` writes the storage and AI Gateway credentials of `main`, which also reach production. Replace them with the ones `neon credentials create` printed, which only work on `preview`: the token id is `AWS_ACCESS_KEY_ID`, the S3 secret is `AWS_SECRET_ACCESS_KEY`, and the API token is `NEON_AI_GATEWAY_TOKEN`.
 
 Sign-in and Realtime only work on addresses you add. Vercel gives each Git branch an address that stays the same, such as `my-app-git-my-branch-my-team.vercel.app`. Add that one to the `preview` branch:
 
@@ -565,6 +565,8 @@ Sign-in and Realtime only work on addresses you add. Vercel gives each Git branc
 neon neon-auth domain add https://my-app-git-my-branch-my-team.vercel.app --branch preview
 neon realtime enable --branch preview --allowed-origin https://my-app-git-my-branch-my-team.vercel.app
 ```
+
+The second command replaces the list, so repeat `--allowed-origin` for every address you still need. When a branch changes the schema, check out `preview` and run `bun run db:migrate` there too.
 
 ## Check
 
