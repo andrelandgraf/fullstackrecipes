@@ -9,7 +9,7 @@ neon projects create --name my-app --region-id aws-us-east-2
 neon link
 ```
 
-Use `aws-us-east-2`, or another region that has [Realtime, Object Storage, Functions and the AI Gateway](https://neon.com/docs/introduction/regions#product-availability). You can't move a project later. `neon link` asks which project to use, records it in `.neon`, and writes the connection strings to `.env.local`.
+Use `aws-us-east-2`, or another region that has [Realtime, Object Storage, Functions and the AI Gateway](https://neon.com/docs/introduction/regions#product-availability). You can't move a project later. `neon link` asks which project to use, records it in `.neon`, and writes the connection strings to `.env.local`. A script or a coding agent can't answer, so it runs `neon link --org-id <org-id> --project-id <project-id> -y`.
 
 `neon.ts` declares which Neon services the app uses. It is empty for now, because every branch has Postgres. The next recipes add to it, and `neon deploy` applies it.
 

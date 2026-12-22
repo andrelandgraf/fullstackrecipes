@@ -120,7 +120,7 @@ export const AssistantApi = HttpApiBuilder.group(
           // With server/limits.ts, these cap what a day of questions can cost.
           stopWhen: isStepCount(3),
           maxOutputTokens: 1_000,
-          // Stops paying for the answer when the reader closes the chat.
+          // Stops paying for the answer when the reader presses Stop or leaves.
           abortSignal:
             request.source instanceof Request
               ? request.source.signal

@@ -59,7 +59,6 @@ export const WorkspacesApi = HttpApiBuilder.group(
         Effect.fn("workspaces.remove")(function* ({ params }) {
           const user = yield* CurrentUser;
           const removed = yield* database.write(async (tx) => {
-            await requireOwner(tx, params.id, user.id);
             // Every write locks the caller's row, so this waits for the ones that
             // are running. The list then has their files.
             await tx
@@ -67,6 +66,7 @@ export const WorkspacesApi = HttpApiBuilder.group(
               .from(members)
               .where(eq(members.workspace_id, params.id))
               .for("update");
+            await requireOwner(tx, params.id, user.id);
             const files = await tx
               .select({ key: attachments.file_key })
               .from(attachments)

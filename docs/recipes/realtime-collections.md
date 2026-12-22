@@ -12,7 +12,8 @@ export default defineConfig({
   preview: {
     realtime: {
       // Browser origins that may connect. Add the address of your deployed app,
-      // then run `neon deploy`. A missing one shows no error, only no updates.
+      // then run `neon deploy --update-existing`. A missing one shows no error,
+      // only no updates.
       allowedOrigins: ["http://localhost:3000"],
     },
   },

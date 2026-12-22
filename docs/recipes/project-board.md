@@ -484,13 +484,25 @@ export function TaskDialog({
   const change = (changes: Partial<Task>) =>
     track(tasks.update(task.id, (draft) => void Object.assign(draft, changes)));
 
+  function saveTitle() {
+    const title = draft?.trim();
+    if (title && title !== task.title) change({ title });
+    setDraft(null);
+  }
+
+  function close() {
+    // Escape closes the dialog without a blur event.
+    saveTitle();
+    onClose();
+  }
+
   function remove() {
     onClose();
     track(tasks.delete(task.id));
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Edit task</DialogTitle>
@@ -503,11 +515,7 @@ export function TaskDialog({
               value={draft ?? task.title}
               maxLength={200}
               onChange={({ currentTarget }) => setDraft(currentTarget.value)}
-              onBlur={() => {
-                const title = draft?.trim();
-                if (title && title !== task.title) change({ title });
-                setDraft(null);
-              }}
+              onBlur={saveTitle}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">

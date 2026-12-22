@@ -539,11 +539,12 @@ You have developed on the `main` branch of your Neon project so far. From here o
 5. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it:
 
    ```bash
+   neon checkout main
    neon deploy --update-existing
    neon neon-auth domain add https://my-app.vercel.app
    ```
 
-6. When the schema changes, check out `main` and run `bun run db:migrate` before you deploy the code that needs it.
+6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy` when `neon.ts` or the digest changed, because Vercel doesn't deploy those.
 
 ### Preview deployments
 

@@ -20,7 +20,7 @@ neon deploy
 printf 'NEON_AUTH_COOKIE_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env.local
 ```
 
-`neon deploy` adds `NEON_AUTH_BASE_URL` to `.env.local` and prints setup steps of its own. Skip those, because this recipe covers them. The cookie secret is yours to create. It signs the cached session. `neon env pull` keeps it when it updates the other variables.
+`neon deploy` adds `NEON_AUTH_BASE_URL` to `.env.local` and may print setup steps of its own. Skip those, because this recipe covers them. The cookie secret is yours to create. It signs the cached session. `neon env pull` keeps it when it updates the other variables.
 
 This file lists every variable of the finished app. Commit it, so others know what to set:
 

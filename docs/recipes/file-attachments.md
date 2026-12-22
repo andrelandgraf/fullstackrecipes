@@ -494,7 +494,6 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
            const user = yield* CurrentUser;
 -          return yield* database.write(async (tx) => {
 +          const removed = yield* database.write(async (tx) => {
-             await requireOwner(tx, params.id, user.id);
 +            // Every write locks the caller's row, so this waits for the ones that
 +            // are running. The list then has their files.
 +            await tx
@@ -502,6 +501,7 @@ Deleting a task or a workspace deletes its rows by itself. The files need a call
 +              .from(members)
 +              .where(eq(members.workspace_id, params.id))
 +              .for("update");
+             await requireOwner(tx, params.id, user.id);
 +            const files = await tx
 +              .select({ key: attachments.file_key })
 +              .from(attachments)
