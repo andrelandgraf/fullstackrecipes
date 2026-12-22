@@ -15,6 +15,7 @@ import { Api, NotFound } from "@/shared/api";
 import { CurrentUser } from "./auth";
 import { Database } from "./db";
 import { members, tasks, workspaces } from "./db/schema";
+import { countUse } from "./limits";
 
 // Any model id from https://neon.com/models. Calls use your AI Gateway credits.
 const MODEL = "claude-haiku-5-5";
@@ -51,6 +52,7 @@ export const AssistantApi = HttpApiBuilder.group(
         if (!workspace) {
           return yield* new NotFound({ message: "Workspace not found." });
         }
+        yield* database.write((tx) => countUse(tx, user.id, "question"));
 
         const today = new Date().toISOString().slice(0, 10);
         const result = streamText({
@@ -115,8 +117,9 @@ export const AssistantApi = HttpApiBuilder.group(
               },
             }),
           },
-          stopWhen: isStepCount(5),
-          maxOutputTokens: 4_000,
+          // With server/limits.ts, these cap what a day of questions can cost.
+          stopWhen: isStepCount(3),
+          maxOutputTokens: 1_000,
           // Stops paying for the answer when the reader closes the chat.
           abortSignal:
             request.source instanceof Request

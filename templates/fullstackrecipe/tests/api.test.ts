@@ -261,6 +261,24 @@ describe("attachments", () => {
     expect(response.status).toBe(422);
   });
 
+  it("stops one person from uploading without end", async () => {
+    const person = await signUp("Uploader");
+    const workspace_id = await createWorkspace(person);
+    // All at once, so this also shows that nobody slips past the limit.
+    const responses = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        person.call("POST", "/attachments/sign", {
+          id: crypto.randomUUID(),
+          workspace_id,
+          content_type: "text/plain",
+        }),
+      ),
+    );
+    const statuses = responses.map((response) => response.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(20);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+  });
+
   it("won't sign uploads for outsiders", async () => {
     const response = await outsider.call("POST", "/attachments/sign", {
       id: crypto.randomUUID(),

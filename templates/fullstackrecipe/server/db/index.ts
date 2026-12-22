@@ -4,13 +4,19 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Config, Context, Effect, Layer, Redacted } from "effect";
 import { DatabaseError, Pool } from "pg";
 
-import { Forbidden, Invalid, NotFound, Unavailable } from "@/shared/api";
+import {
+  Forbidden,
+  Invalid,
+  LimitReached,
+  NotFound,
+  Unavailable,
+} from "@/shared/api";
 
 export type Db = NodePgDatabase;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // Thrown inside a transaction to roll it back and answer the caller.
-type Rejection = Forbidden | Invalid | NotFound;
+type Rejection = Forbidden | Invalid | LimitReached | NotFound;
 
 /** The id a live query reports once it contains this write. */
 export const txid = sql<string>`pg_current_xact_id()::text`;
@@ -98,4 +104,5 @@ const isDuplicate = (cause: unknown) => {
 const isRejection = (cause: unknown): cause is Rejection =>
   cause instanceof NotFound ||
   cause instanceof Forbidden ||
+  cause instanceof LimitReached ||
   cause instanceof Invalid;

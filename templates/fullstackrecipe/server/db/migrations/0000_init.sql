@@ -45,6 +45,14 @@ CREATE TABLE "tasks" (
 	CONSTRAINT "tasks_workspace_id_id_unique" UNIQUE("workspace_id","id")
 );
 --> statement-breakpoint
+CREATE TABLE "usage" (
+	"day" date NOT NULL,
+	"kind" text NOT NULL,
+	"user_id" text NOT NULL,
+	"count" integer DEFAULT 1 NOT NULL,
+	CONSTRAINT "usage_day_kind_user_id_pk" PRIMARY KEY("day","kind","user_id")
+);
+--> statement-breakpoint
 CREATE TABLE "workspaces" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,

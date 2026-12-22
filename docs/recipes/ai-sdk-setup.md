@@ -31,9 +31,10 @@ neon deploy
 +  messages: Schema.Array(
 +    Schema.Struct({
 +      role: Schema.Literals(["user", "assistant"]),
-+      content: Schema.String.check(Schema.isMaxLength(20_000)),
++      content: Schema.String.check(Schema.isMaxLength(8_000)),
 +    }),
-+  ).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
++    // The model reads all of it again for every step, so keep it short.
++  ).check(Schema.isMinLength(1), Schema.isMaxLength(9)),
 +});
 +export type ChatRequest = typeof ChatRequest.Type;
 +
@@ -57,6 +58,8 @@ neon deploy
 
 The model gets one tool, which lists the tasks of this board. The server decides which board that is. The model can't ask for another one.
 
+Every question costs you credits, and anyone can sign up. So `countUse`, from the last recipe, allows 20 questions per person and 100 in total each day. The endpoint also limits how long a chat and an answer can get. Change the numbers in `server/limits.ts` when you know what your users need. The gateway has a [daily spend limit](https://neon.com/docs/ai-gateway/prepaid-credits#usage-limits) of its own, but it covers your whole organization.
+
 ```ts title=server/assistant.ts
 import { neon } from "@neon/ai-sdk-provider";
 import {
@@ -75,6 +78,7 @@ import { Api, NotFound } from "@/shared/api";
 import { CurrentUser } from "./auth";
 import { Database } from "./db";
 import { members, tasks, workspaces } from "./db/schema";
+import { countUse } from "./limits";
 
 // Any model id from https://neon.com/models. Calls use your AI Gateway credits.
 const MODEL = "claude-haiku-5-5";
@@ -111,6 +115,7 @@ export const AssistantApi = HttpApiBuilder.group(
         if (!workspace) {
           return yield* new NotFound({ message: "Workspace not found." });
         }
+        yield* database.write((tx) => countUse(tx, user.id, "question"));
 
         const today = new Date().toISOString().slice(0, 10);
         const result = streamText({
@@ -175,8 +180,9 @@ export const AssistantApi = HttpApiBuilder.group(
               },
             }),
           },
-          stopWhen: isStepCount(5),
-          maxOutputTokens: 4_000,
+          // With server/limits.ts, these cap what a day of questions can cost.
+          stopWhen: isStepCount(3),
+          maxOutputTokens: 1_000,
           // Stops paying for the answer when the reader closes the chat.
           abortSignal:
             request.source instanceof Request
@@ -246,6 +252,15 @@ import type { ChatRequest } from "@/shared/api";
 const textOf = (parts: UIMessage["parts"]) =>
   parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 
+/** The API answers with JSON. Other failures get a general message. */
+function messageOf(error: Error) {
+  try {
+    return String(JSON.parse(error.message).message);
+  } catch {
+    return "The assistant couldn't answer.";
+  }
+}
+
 /** The chat lives in memory: closing the sheet keeps it, a reload clears it. */
 export function Assistant() {
   const { user, workspaceId } = useBoard();
@@ -258,7 +273,7 @@ export function Assistant() {
           const body: ChatRequest = {
             workspace_id: workspaceId,
             // The recent turns, starting and ending with a question.
-            messages: messages.slice(-29).flatMap(({ role, parts }) => {
+            messages: messages.slice(-9).flatMap(({ role, parts }) => {
               const content = textOf(parts);
               return role === "system" || !content ? [] : [{ role, content }];
             }),
@@ -318,7 +333,7 @@ export function Assistant() {
             )}
             {error && (
               <li role="alert" className="space-y-2 text-sm">
-                <p>The assistant couldn&apos;t answer.</p>
+                <p>{messageOf(error)}</p>
                 <Button variant="outline" onClick={() => regenerate()}>
                   Try again
                 </Button>

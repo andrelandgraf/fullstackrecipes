@@ -19,13 +19,24 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
 export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", message, {
   httpApiStatus: 422,
 }) {}
+export class LimitReached extends Schema.TaggedError<LimitReached>()(
+  "LimitReached",
+  message,
+  { httpApiStatus: 429 },
+) {}
 export class Unavailable extends Schema.TaggedError<Unavailable>()(
   "Unavailable",
   message,
   { httpApiStatus: 503 },
 ) {}
 
-const error = [Forbidden, NotFound, Invalid, Unavailable] as const;
+const error = [
+  Forbidden,
+  NotFound,
+  Invalid,
+  LimitReached,
+  Unavailable,
+] as const;
 
 const Id = Schema.String.check(Schema.isUUID());
 const text = (max: number) =>
@@ -218,9 +229,10 @@ export const ChatRequest = Schema.Struct({
   messages: Schema.Array(
     Schema.Struct({
       role: Schema.Literals(["user", "assistant"]),
-      content: Schema.String.check(Schema.isMaxLength(20_000)),
+      content: Schema.String.check(Schema.isMaxLength(8_000)),
     }),
-  ).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
+    // The model reads all of it again for every step, so keep it short.
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(9)),
 });
 export type ChatRequest = typeof ChatRequest.Type;
 

@@ -61,6 +61,7 @@ This is the data model of the whole app:
 - Ids of workspaces, tasks and attachments come from the browser. A new task can be on screen under its final id before the server has it.
 - `tasks.assignee_id` references a member of the same workspace, not just any user.
 - `digests` has one row per workspace and day, so writing it twice changes nothing.
+- `usage` counts what costs you money, such as uploads and questions to the assistant.
 
 ```ts title=server/db/schema.ts
 import {
@@ -172,6 +173,18 @@ export const digests = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspace_id, t.day] })],
 );
+
+// How often someone used what costs money, per day. See server/limits.ts.
+export const usage = pgTable(
+  "usage",
+  {
+    day: date({ mode: "string" }).notNull(),
+    kind: text().notNull(),
+    user_id: text().notNull(),
+    count: integer().notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.user_id] })],
+);
 ```
 
 Row-level security stays off. Neon Realtime rejects tables that use it, so the server checks access in its queries instead.
@@ -184,4 +197,4 @@ bun run db:migrate
 neon psql -- -c "\dt"
 ```
 
-The list has `workspaces`, `members`, `invites`, `tasks`, `attachments` and `digests`. Commit `server/db/migrations` together with the schema.
+The list has `workspaces`, `members`, `invites`, `tasks`, `attachments`, `digests` and `usage`. Commit `server/db/migrations` together with the schema.

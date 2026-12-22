@@ -8,6 +8,7 @@ import { requireMember } from "./access";
 import { CurrentUser } from "./auth";
 import { Database, type Tx, txid } from "./db";
 import { attachments, members, tasks } from "./db/schema";
+import { countUse } from "./limits";
 import { Storage } from "./storage";
 
 export const AttachmentsApi = HttpApiBuilder.group(
@@ -22,7 +23,10 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "sign",
         Effect.fn("attachments.sign")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          yield* database.write(async (tx) => {
+            await requireNewFile(tx, payload, user.id);
+            await countUse(tx, user.id, "upload");
+          });
           return yield* storage.signUpload(payload, payload.content_type);
         }),
       )

@@ -22,6 +22,15 @@ import type { ChatRequest } from "@/shared/api";
 const textOf = (parts: UIMessage["parts"]) =>
   parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 
+/** The API answers with JSON. Other failures get a general message. */
+function messageOf(error: Error) {
+  try {
+    return String(JSON.parse(error.message).message);
+  } catch {
+    return "The assistant couldn't answer.";
+  }
+}
+
 /** The chat lives in memory: closing the sheet keeps it, a reload clears it. */
 export function Assistant() {
   const { user, workspaceId } = useBoard();
@@ -34,7 +43,7 @@ export function Assistant() {
           const body: ChatRequest = {
             workspace_id: workspaceId,
             // The recent turns, starting and ending with a question.
-            messages: messages.slice(-29).flatMap(({ role, parts }) => {
+            messages: messages.slice(-9).flatMap(({ role, parts }) => {
               const content = textOf(parts);
               return role === "system" || !content ? [] : [{ role, content }];
             }),
@@ -94,7 +103,7 @@ export function Assistant() {
             )}
             {error && (
               <li role="alert" className="space-y-2 text-sm">
-                <p>The assistant couldn&apos;t answer.</p>
+                <p>{messageOf(error)}</p>
                 <Button variant="outline" onClick={() => regenerate()}>
                   Try again
                 </Button>

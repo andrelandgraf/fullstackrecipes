@@ -107,3 +107,15 @@ export const digests = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspace_id, t.day] })],
 );
+
+// How often someone used what costs money, per day. See server/limits.ts.
+export const usage = pgTable(
+  "usage",
+  {
+    day: date({ mode: "string" }).notNull(),
+    kind: text().notNull(),
+    user_id: text().notNull(),
+    count: integer().notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.user_id] })],
+);
