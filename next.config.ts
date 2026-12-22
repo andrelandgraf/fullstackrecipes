@@ -15,6 +15,11 @@ const demoRoutes = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  turbopack: {
+    rules: {
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
+    },
+  },
   async redirects() {
     return [
       { source: "/recipes", destination: "/#recipes", permanent: false },
