@@ -80,13 +80,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { authClient } from "@/lib/auth-client";
 
 export function UserMenu() {
   const { user } = useAccount();
   const { theme, setTheme } = useTheme();
 
   async function signOut() {
+    // Loaded on demand. It is a large package, and only this button needs it.
+    const { authClient } = await import("@/lib/auth-client");
     await authClient.signOut();
     leaveSession();
   }
@@ -311,28 +312,20 @@ export function WorkspaceMenu({
 ## Build the board
 
 ```tsx title=components/board/task-card.tsx
-"use client";
-
-import { useLiveQuery } from "@tanstack/react-db";
-
-import { useBoard } from "@/collections/provider";
 import { PersonAvatar } from "@/components/person-avatar";
 import { cn } from "@/lib/utils";
 import { formatDay, isPast } from "@/lib/day";
-import type { Task } from "@/server/realtime";
+import type { Member, Task } from "@/server/realtime";
 
 export function TaskCard({
   task,
+  assignee,
   onOpen,
 }: {
   readonly task: Task;
+  readonly assignee: Member | undefined;
   readonly onOpen: (id: string) => void;
 }) {
-  const { members } = useBoard();
-  const { data: people } = useLiveQuery({
-    query: (q) => q.from({ member: members }),
-  });
-  const assignee = people.find(({ user_id }) => user_id === task.assignee_id);
   const overdue =
     task.due_on !== null && task.status !== "done" && isPast(task.due_on);
 
@@ -376,18 +369,17 @@ export function TaskCard({
 "use client";
 
 import { Plus } from "lucide-react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 
 import { useBoard } from "@/collections/provider";
-import { TaskCard } from "@/components/board/task-card";
 import { track } from "@/lib/track";
 import type { Task } from "@/server/realtime";
 
 export function Column(props: {
   readonly status: Task["status"];
   readonly title: string;
-  readonly tasks: readonly Task[];
-  readonly onOpen: (id: string) => void;
+  readonly count: number;
+  readonly children: ReactNode;
 }) {
   const { tasks, workspaceId } = useBoard();
 
@@ -415,14 +407,10 @@ export function Column(props: {
       <h2 className="flex items-baseline gap-2 px-1 text-sm font-medium">
         {props.title}
         <span className="text-muted-foreground tabular-nums">
-          {props.tasks.length}
+          {props.count}
         </span>
       </h2>
-      <ul className="space-y-2">
-        {props.tasks.map((task) => (
-          <TaskCard key={task.id} task={task} onOpen={props.onOpen} />
-        ))}
-      </ul>
+      <ul className="space-y-2">{props.children}</ul>
       <form onSubmit={add} className="relative">
         <Plus className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
@@ -639,7 +627,9 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
           <Button variant="ghost">
             <Users />
             {people.length}
-            <span className="sr-only">members</span>
+            <span className="sr-only">
+              {people.length === 1 ? "member" : "members"}
+            </span>
           </Button>
         }
       />
@@ -712,6 +702,7 @@ import { useState } from "react";
 import { useBoard } from "@/collections/provider";
 import { Column } from "@/components/board/column";
 import { MembersDialog } from "@/components/board/members-dialog";
+import { TaskCard } from "@/components/board/task-card";
 import { TaskDialog } from "@/components/board/task-dialog";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
@@ -725,7 +716,7 @@ const COLUMNS: { status: Task["status"]; title: string }[] = [
 ];
 
 export function Board() {
-  const { tasks, workspaces, workspaceId } = useBoard();
+  const { members, tasks, workspaces, workspaceId } = useBoard();
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const {
     data: rows,
@@ -734,6 +725,10 @@ export function Board() {
   } = useLiveQuery({
     query: (q) =>
       q.from({ task: tasks }).orderBy(({ task }) => task.created_at, "asc"),
+  });
+  // Queried once here and passed down, instead of once per card.
+  const { data: people } = useLiveQuery({
+    query: (q) => q.from({ member: members }),
   });
   const { data: mine } = useLiveQuery({
     query: (q) => q.from({ workspace: workspaces }),
@@ -771,14 +766,23 @@ export function Board() {
       )}
       <main className="flex-1 space-y-5 px-4 py-5 sm:px-6">
         <div className="grid items-start gap-5 md:grid-cols-3">
-          {COLUMNS.map((column) => (
-            <Column
-              key={column.status}
-              {...column}
-              tasks={rows.filter(({ status }) => status === column.status)}
-              onOpen={setOpenTaskId}
-            />
-          ))}
+          {COLUMNS.map((column) => {
+            const cards = rows.filter(({ status }) => status === column.status);
+            return (
+              <Column key={column.status} {...column} count={cards.length}>
+                {cards.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    assignee={people.find(
+                      (p) => p.user_id === task.assignee_id,
+                    )}
+                    onOpen={setOpenTaskId}
+                  />
+                ))}
+              </Column>
+            );
+          })}
         </div>
       </main>
       {openTask && (
@@ -994,5 +998,5 @@ Use two browsers, or one normal and one private window:
 1. Create an account and a workspace. Add a few tasks and open one to change it.
 2. Open **Members** and copy the invite link. Open it in the second browser, create another account, and join.
 3. Add a task in one window. It appears in the other within about a second.
-4. As the owner, remove the second person while their board is open. Their board closes.
-5. In the second browser, sign in as someone else in a new tab, then add a task in the old tab. Nothing is saved, and the old tab loads the new account.
+4. In the second browser, open <http://localhost:3000/sign-in> in a new tab and create a third account. Go back to the old tab and add a task. Nothing is saved, and the tab loads the new account.
+5. Sign in as the second person again and open the board. In the first browser, remove them under **Members**. Their board closes.

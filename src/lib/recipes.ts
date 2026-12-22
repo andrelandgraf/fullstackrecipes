@@ -19,7 +19,7 @@ export const recipes: readonly Recipe[] = [
     slug: "nextjs-on-vercel",
     title: "Create the app",
     description:
-      "A Next.js app with TypeScript, Bun as the package manager, Prettier, and instructions for your coding agent.",
+      "A Next.js app with TypeScript, Prettier, and Bun as the package manager.",
   },
   {
     slug: "shadcn-ui-setup",
@@ -49,7 +49,7 @@ export const recipes: readonly Recipe[] = [
     slug: "realtime-collections",
     title: "Sync data to the browser",
     description:
-      "TanStack DB collections kept live by Neon Realtime, with optimistic writes. Includes a fallback without Realtime.",
+      "The task endpoints, and TanStack DB collections that Neon Realtime keeps current. Includes a version without Realtime.",
   },
   {
     slug: "project-board",
@@ -79,7 +79,7 @@ export const recipes: readonly Recipe[] = [
     slug: "testing",
     title: "Test and deploy",
     description:
-      "API tests against a throwaway Neon branch, a check that keeps Effect out of the browser, and the Vercel setup.",
+      "API tests on a throwaway Neon branch, a check that keeps Effect out of the browser, and deploying to Vercel.",
   },
 ];
 
@@ -104,30 +104,30 @@ export const findPage = (slug: string) =>
   pages.find((page) => page.slug === slug);
 
 /**
- * Every slug this site has published and since removed, with the page that
- * covers the topic now. `null` means nothing here does.
+ * Every slug this site has published and since removed, with the recipe that
+ * covers the topic now. `null` means that none does.
  */
 export const removed: Readonly<Record<string, string | null>> = {
   "agent-setup": "nextjs-on-vercel",
-  "ai-agent-workflow": "ai-sdk-setup",
+  "ai-agent-workflow": null,
   "ai-chat": "ai-sdk-setup",
-  "ai-chat-persistence": "ai-sdk-setup",
+  "ai-chat-persistence": null,
   "analytics-best-practices": null,
   assert: null,
   authentication: "neon-auth-setup",
   "authentication-best-practices": "neon-auth-setup",
   "better-auth-components": "neon-auth-setup",
-  "better-auth-emails": "neon-auth-setup",
-  "better-auth-profile": "neon-auth-setup",
+  "better-auth-emails": null,
+  "better-auth-profile": null,
   "better-auth-protected-routes": "neon-auth-setup",
   "better-auth-setup": "neon-auth-setup",
   "bun-testing": "testing",
-  "chat-list": "ai-sdk-setup",
-  "chat-naming": "ai-sdk-setup",
+  "chat-list": null,
+  "chat-naming": null,
   "code-health-setup": "nextjs-on-vercel",
   "code-style-setup": "nextjs-on-vercel",
   "config-schema-setup": "neon-drizzle-setup",
-  "custom-durable-agent": "ai-sdk-setup",
+  "custom-durable-agent": null,
   "drizzle-queries": "effect-api",
   "env-config": "neon-drizzle-setup",
   "env-management": "neon-drizzle-setup",
@@ -135,18 +135,18 @@ export const removed: Readonly<Record<string, string | null>> = {
   "env-workflow-vercel": "testing",
   "feature-flags-setup": null,
   "integration-tests": "testing",
-  "logging-best-practices": "effect-api",
+  "logging-best-practices": null,
   "neon-test-branches": "testing",
   "nuqs-setup": null,
   "observability-monitoring": null,
   "og-image-generation": null,
-  "pino-logging-setup": "effect-api",
+  "pino-logging-setup": null,
   "playwright-tests": "testing",
   "ralph-loop": null,
   "ralph-loop-workflow": null,
   "ralph-setup": null,
   "resend-setup": null,
-  "resumable-ai-streams": "ai-sdk-setup",
+  "resumable-ai-streams": null,
   "sentry-best-practices": null,
   "sentry-setup": null,
   "shiki-code-blocks": null,
@@ -160,14 +160,14 @@ export const removed: Readonly<Record<string, string | null>> = {
   "using-analytics": null,
   "using-authentication": "neon-auth-setup",
   "using-drizzle-queries": "effect-api",
-  "using-logging": "effect-api",
+  "using-logging": null,
   "using-nuqs": null,
   "using-ralph-loop": null,
   "using-sentry": null,
   "using-tests": "testing",
   "using-user-stories": null,
-  "using-workflows": "ai-sdk-setup",
+  "using-workflows": null,
   "vercel-analytics-setup": null,
-  "workflow-best-practices": "ai-sdk-setup",
-  "workflow-setup": "ai-sdk-setup",
+  "workflow-best-practices": null,
+  "workflow-setup": null,
 };

@@ -50,7 +50,9 @@ describe("published slugs", () => {
       const response = await markdown(slug);
       expect(response.status).toBe(status);
       const text = await response.text();
-      if (replacement) expect(text).toStartWith(`# ${replacement.title}\n`);
+      if (findPage(slug)) expect(text).toStartWith(`# ${replacement?.title}\n`);
+      else if (replacement)
+        expect(text).toContain(`\n# ${replacement.title}\n`);
       else expect(text).toContain(`${SITE_URL}/recipes/`);
       expect((await api(slug)).status).toBe(status);
     });

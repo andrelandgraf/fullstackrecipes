@@ -51,7 +51,9 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
           <Button variant="ghost">
             <Users />
             {people.length}
-            <span className="sr-only">members</span>
+            <span className="sr-only">
+              {people.length === 1 ? "member" : "members"}
+            </span>
           </Button>
         }
       />

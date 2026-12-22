@@ -51,13 +51,17 @@ export const AssistantApi = HttpApiBuilder.group(
           return yield* new NotFound({ message: "Workspace not found." });
         }
 
+        const today = new Date().toISOString().slice(0, 10);
         const result = streamText({
           model: neon(MODEL),
           system: [
             `You answer questions about the project board "${workspace.name}".`,
-            `You are talking to ${user.name}. Today is ${new Date().toDateString()}.`,
+            `You are talking to ${user.name}. Today is ${today}. All times are UTC.`,
             "Look tasks up before you answer. Be brief, and write plain text without Markdown.",
             "You can only read the board.",
+            // Lookups aren't sent back with the history. Without this line, the
+            // model apologizes for earlier answers that seem to have no source.
+            "Your earlier answers were based on lookups that you no longer see.",
           ].join("\n"),
           messages: [...payload.messages],
           tools: {

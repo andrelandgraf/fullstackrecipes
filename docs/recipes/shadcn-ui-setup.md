@@ -13,6 +13,7 @@ Components take their colors from CSS variables. Replace the generated styleshee
 
 ```css title=app/globals.css
 @import "tailwindcss";
+@source not "../node_modules";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 

@@ -126,6 +126,8 @@ export const NewTask = Schema.Struct({
   id: Id,
   workspace_id: Id,
   ...taskFields,
+  // From the browser, so tasks keep the order they were typed in.
+  created_at: Schema.Date,
 });
 export type NewTask = typeof NewTask.Type;
 export const TaskUpdate = Schema.Struct({

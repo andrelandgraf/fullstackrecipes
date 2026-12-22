@@ -615,43 +615,35 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 ## Show the files
 
 ```diff title=components/board/task-card.tsx
- "use client";
-
--import { useLiveQuery } from "@tanstack/react-db";
-+import { eq, useLiveQuery } from "@tanstack/react-db";
 +import { Paperclip } from "lucide-react";
-
- import { useBoard } from "@/collections/provider";
++
+ import { PersonAvatar } from "@/components/person-avatar";
+ import { cn } from "@/lib/utils";
 @@
+   task,
+   assignee,
++  fileCount,
+   onOpen,
+ }: {
+   readonly task: Task;
+   readonly assignee: Member | undefined;
++  readonly fileCount: number;
    readonly onOpen: (id: string) => void;
  }) {
--  const { members } = useBoard();
-+  const { attachments, members } = useBoard();
-   const { data: people } = useLiveQuery({
-     query: (q) => q.from({ member: members }),
-   });
-+  const { data: files } = useLiveQuery({
-+    query: (q) =>
-+      q
-+        .from({ file: attachments })
-+        .where(({ file }) => eq(file.task_id, task.id)),
-+  });
-   const assignee = people.find(({ user_id }) => user_id === task.assignee_id);
-   const overdue =
 @@
            {task.title}
          </span>
 -        {(assignee || task.due_on) && (
-+        {(assignee || task.due_on || files.length > 0) && (
++        {(assignee || task.due_on || fileCount > 0) && (
            <span className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
              {task.due_on && (
 @@
                </span>
              )}
-+            {files.length > 0 && (
++            {fileCount > 0 && (
 +              <span className="flex items-center gap-1">
 +                <Paperclip className="size-3.5" aria-label="Files" />
-+                {files.length}
++                {fileCount}
 +              </span>
 +            )}
              {assignee && (
@@ -780,6 +772,29 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 ```
 
 ```diff title=components/board/board.tsx
+
+ export function Board() {
+-  const { members, tasks, workspaces, workspaceId } = useBoard();
++  const { attachments, members, tasks, workspaces, workspaceId } = useBoard();
+   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+   const {
+@@
+     query: (q) => q.from({ member: members }),
+   });
++  const { data: files } = useLiveQuery({
++    query: (q) => q.from({ file: attachments }),
++  });
+   const { data: mine } = useLiveQuery({
+     query: (q) => q.from({ workspace: workspaces }),
+@@
+                       (p) => p.user_id === task.assignee_id,
+                     )}
++                    fileCount={
++                      files.filter((f) => f.task_id === task.id).length
++                    }
+                     onOpen={setOpenTaskId}
+                   />
+@@
            key={openTask.id}
            task={openTask}
 +          isOwner={workspace.role === "owner"}

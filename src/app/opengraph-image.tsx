@@ -6,6 +6,6 @@ export const contentType = "image/png";
 
 export default function Image() {
   return socialCard(
-    "Recipes your coding agent can build a full stack app from",
+    "Build a full stack app with your coding agent, one recipe at a time",
   );
 }

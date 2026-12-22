@@ -12,5 +12,6 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./server/db/schema.ts",
   out: "./server/db/migrations",
-  dbCredentials: { url },
+  // What pg already does for `require`, spelled out so it stops warning.
+  dbCredentials: { url: url.replace("sslmode=require", "sslmode=verify-full") },
 });

@@ -4,7 +4,7 @@ A team project board to start your own app from: sign-in, workspaces with owners
 
 Next.js on Vercel, Effect for the backend, TanStack DB for data in the browser, and [Neon](https://neon.com) for everything behind it: Lakebase Postgres, Managed Better Auth, Realtime, Object Storage, Functions and the AI Gateway.
 
-The code is yours to change. [Full Stack Recipes](https://fullstackrecipes.com) builds this app step by step and explains each part.
+[Full Stack Recipes](https://fullstackrecipes.com) builds this app step by step and explains each part.
 
 ## Start
 

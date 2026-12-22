@@ -64,4 +64,5 @@ export const newTask = (workspace_id: string, title = "A task"): NewTask => ({
   status: "todo",
   assignee_id: null,
   due_on: null,
+  created_at: new Date(),
 });

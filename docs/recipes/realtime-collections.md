@@ -415,6 +415,8 @@ Add both to the API definition and the server:
 +  id: Id,
 +  workspace_id: Id,
 +  ...taskFields,
++  // From the browser, so tasks keep the order they were typed in.
++  created_at: Schema.Date,
 +});
 +export type NewTask = typeof NewTask.Type;
 +export const TaskUpdate = Schema.Struct({
@@ -522,7 +524,10 @@ export async function api<T>(
   if (response.status === 401) leaveSession();
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new Error(problem?.message ?? "Something went wrong.");
+    // Input that breaks the schema is a 400 without a message.
+    const fallback =
+      response.status === 400 ? "That isn't valid." : "Something went wrong.";
+    throw new Error(problem?.message ?? fallback);
   }
   return response.json();
 }
@@ -677,7 +682,7 @@ export function tasksCollection(
       // One request per transaction, with every change in it.
       onInsert: async ({ transaction, collection }) => {
         const tasks = transaction.mutations.map(
-          ({ modified: { created_at: _, ...task } }): NewTask => task,
+          ({ modified }): NewTask => modified,
         );
         await synced(
           await api<Written>(userId, "POST", "/tasks", { tasks }),
@@ -847,10 +852,12 @@ bun add @tanstack/query-db-collection@^1.5.5 @tanstack/query-core@^5.108.8
 1. In `shared/api.ts`, add an endpoint to the `tasks` group:
 
    ```ts
-   HttpApiEndpoint.get("list", "/workspaces/:id/tasks", {
-     params: { id: Id },
-     error,
-   }),
+   .add(
+     HttpApiEndpoint.get("list", "/workspaces/:id/tasks", {
+       params: { id: Id },
+       error,
+     }),
+   )
    ```
 
 2. In `server/tasks.ts`, handle it with the query you already have. Import `HttpServerResponse` from `effect/http` and `tasksQuery` from `./realtime`:
@@ -904,7 +911,7 @@ bun add @tanstack/query-db-collection@^1.5.5 @tanstack/query-core@^5.108.8
          // again before the optimistic change goes away.
          onInsert: async ({ transaction, collection }) => {
            const tasks = transaction.mutations.map(
-             ({ modified: { created_at: _, ...task } }): NewTask => task,
+             ({ modified }): NewTask => modified,
            );
            await api<Written>(userId, "POST", "/tasks", { tasks });
            await collection.utils.refetch();

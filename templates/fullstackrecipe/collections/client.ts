@@ -36,7 +36,10 @@ export async function api<T>(
   if (response.status === 401) leaveSession();
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new Error(problem?.message ?? "Something went wrong.");
+    // Input that breaks the schema is a 400 without a message.
+    const fallback =
+      response.status === 400 ? "That isn't valid." : "Something went wrong.";
+    throw new Error(problem?.message ?? fallback);
   }
   return response.json();
 }

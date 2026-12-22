@@ -495,4 +495,4 @@ const response = await fetch("/api/workspaces", {
 await response.json(); // { txid: "1234" }
 ```
 
-Run it again with `"x-user-id": "someone-else"`, and the answer is 401.
+Run it again with `"x-user-id": "someone-else"`, and the answer is 401. A name of only spaces answers 400, because it breaks the schema.

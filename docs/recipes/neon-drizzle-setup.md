@@ -48,7 +48,8 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./server/db/schema.ts",
   out: "./server/db/migrations",
-  dbCredentials: { url },
+  // What pg already does for `require`, spelled out so it stops warning.
+  dbCredentials: { url: url.replace("sslmode=require", "sslmode=verify-full") },
 });
 ```
 
@@ -106,12 +107,16 @@ export const members = pgTable(
   ],
 );
 
-export const invites = pgTable("invites", {
-  // Random and unguessable: whoever has the link can join.
-  id: uuid().primaryKey().defaultRandom(),
-  workspace_id,
-  expires_at: timestamp({ withTimezone: true }).notNull(),
-});
+export const invites = pgTable(
+  "invites",
+  {
+    // Random and unguessable: whoever has the link can join.
+    id: uuid().primaryKey().defaultRandom(),
+    workspace_id,
+    expires_at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.workspace_id)],
+);
 
 export const tasks = pgTable(
   "tasks",
@@ -126,7 +131,6 @@ export const tasks = pgTable(
     created_at,
   },
   (t) => [
-    index().on(t.workspace_id),
     // Lets attachments reference a task together with its workspace.
     unique().on(t.workspace_id, t.id),
     foreignKey({
@@ -149,6 +153,7 @@ export const attachments = pgTable(
   },
   (t) => [
     index().on(t.workspace_id),
+    index().on(t.task_id),
     foreignKey({
       columns: [t.workspace_id, t.task_id],
       foreignColumns: [tasks.workspace_id, tasks.id],

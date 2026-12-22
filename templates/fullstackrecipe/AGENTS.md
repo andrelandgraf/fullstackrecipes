@@ -1,6 +1,6 @@
 # Working on this app
 
-Read `README.md` for the layout and commands. Next.js, Effect, TanStack DB and Neon Realtime all change quickly, so check the installed version in `node_modules` before you write against an API.
+Next.js, Effect, TanStack DB and Neon Realtime all change quickly, so check the installed version in `node_modules` before you write against an API.
 
 ## Rules
 
@@ -15,7 +15,7 @@ Read `README.md` for the layout and commands. Next.js, Effect, TanStack DB and N
 
 ## Before you finish
 
-Run `bun run typecheck`, `bun run fmt`, and the tests against a running app. Try the change in two browser windows signed in as two people.
+Run `bun run typecheck`, `bun run fmt`, and `bun run test` against a running app. Try the change in two browser windows signed in as two people.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

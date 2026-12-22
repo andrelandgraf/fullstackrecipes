@@ -8,6 +8,7 @@ import { Assistant } from "@/components/assistant";
 import { Column } from "@/components/board/column";
 import { DigestLine } from "@/components/board/digest-line";
 import { MembersDialog } from "@/components/board/members-dialog";
+import { TaskCard } from "@/components/board/task-card";
 import { TaskDialog } from "@/components/board/task-dialog";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
@@ -21,7 +22,7 @@ const COLUMNS: { status: Task["status"]; title: string }[] = [
 ];
 
 export function Board() {
-  const { tasks, workspaces, workspaceId } = useBoard();
+  const { attachments, members, tasks, workspaces, workspaceId } = useBoard();
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const {
     data: rows,
@@ -30,6 +31,13 @@ export function Board() {
   } = useLiveQuery({
     query: (q) =>
       q.from({ task: tasks }).orderBy(({ task }) => task.created_at, "asc"),
+  });
+  // Queried once here and passed down, instead of once per card.
+  const { data: people } = useLiveQuery({
+    query: (q) => q.from({ member: members }),
+  });
+  const { data: files } = useLiveQuery({
+    query: (q) => q.from({ file: attachments }),
   });
   const { data: mine } = useLiveQuery({
     query: (q) => q.from({ workspace: workspaces }),
@@ -69,14 +77,26 @@ export function Board() {
       <main className="flex-1 space-y-5 px-4 py-5 sm:px-6">
         <DigestLine />
         <div className="grid items-start gap-5 md:grid-cols-3">
-          {COLUMNS.map((column) => (
-            <Column
-              key={column.status}
-              {...column}
-              tasks={rows.filter(({ status }) => status === column.status)}
-              onOpen={setOpenTaskId}
-            />
-          ))}
+          {COLUMNS.map((column) => {
+            const cards = rows.filter(({ status }) => status === column.status);
+            return (
+              <Column key={column.status} {...column} count={cards.length}>
+                {cards.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    assignee={people.find(
+                      (p) => p.user_id === task.assignee_id,
+                    )}
+                    fileCount={
+                      files.filter((f) => f.task_id === task.id).length
+                    }
+                    onOpen={setOpenTaskId}
+                  />
+                ))}
+              </Column>
+            );
+          })}
         </div>
       </main>
       {openTask && (

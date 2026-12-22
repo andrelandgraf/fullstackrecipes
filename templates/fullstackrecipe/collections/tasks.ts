@@ -26,7 +26,7 @@ export function tasksCollection(
       // One request per transaction, with every change in it.
       onInsert: async ({ transaction, collection }) => {
         const tasks = transaction.mutations.map(
-          ({ modified: { created_at: _, ...task } }): NewTask => task,
+          ({ modified }): NewTask => modified,
         );
         await synced(
           await api<Written>(userId, "POST", "/tasks", { tasks }),

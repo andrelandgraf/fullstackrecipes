@@ -1,32 +1,21 @@
-"use client";
-
-import { eq, useLiveQuery } from "@tanstack/react-db";
 import { Paperclip } from "lucide-react";
 
-import { useBoard } from "@/collections/provider";
 import { PersonAvatar } from "@/components/person-avatar";
 import { cn } from "@/lib/utils";
 import { formatDay, isPast } from "@/lib/day";
-import type { Task } from "@/server/realtime";
+import type { Member, Task } from "@/server/realtime";
 
 export function TaskCard({
   task,
+  assignee,
+  fileCount,
   onOpen,
 }: {
   readonly task: Task;
+  readonly assignee: Member | undefined;
+  readonly fileCount: number;
   readonly onOpen: (id: string) => void;
 }) {
-  const { attachments, members } = useBoard();
-  const { data: people } = useLiveQuery({
-    query: (q) => q.from({ member: members }),
-  });
-  const { data: files } = useLiveQuery({
-    query: (q) =>
-      q
-        .from({ file: attachments })
-        .where(({ file }) => eq(file.task_id, task.id)),
-  });
-  const assignee = people.find(({ user_id }) => user_id === task.assignee_id);
   const overdue =
     task.due_on !== null && task.status !== "done" && isPast(task.due_on);
 
@@ -45,7 +34,7 @@ export function TaskCard({
         >
           {task.title}
         </span>
-        {(assignee || task.due_on || files.length > 0) && (
+        {(assignee || task.due_on || fileCount > 0) && (
           <span className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
             {task.due_on && (
               <span className={cn(overdue && "font-medium text-destructive")}>
@@ -53,10 +42,10 @@ export function TaskCard({
                 {formatDay(task.due_on)}
               </span>
             )}
-            {files.length > 0 && (
+            {fileCount > 0 && (
               <span className="flex items-center gap-1">
                 <Paperclip className="size-3.5" aria-label="Files" />
-                {files.length}
+                {fileCount}
               </span>
             )}
             {assignee && (

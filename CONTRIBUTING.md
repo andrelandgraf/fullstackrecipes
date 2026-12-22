@@ -51,4 +51,4 @@ People and agents have these addresses in prompts and scripts:
 
 - `/recipes/<slug>`, `/recipes/<slug>.md` and `/api/recipes/<slug>`. When you remove a recipe, add its slug to `removed` in `src/lib/recipes.ts`.
 - `/r/*.json` and the older folders in `skills/`. They belong to an earlier version of the recipes. The site doesn't link to them anymore, but they still install.
-- `templates/fullstackrecipe`, which the clone command, the deploy button and the demo deployment use.
+- `templates/fullstackrecipe`, which the clone command and the demo deployment use.

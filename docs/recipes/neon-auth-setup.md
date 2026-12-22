@@ -2,6 +2,11 @@ Managed Better Auth runs the auth server for you and keeps users and sessions in
 
 ## Turn it on
 
+```bash
+bun add @neon/auth@^0.9.0 server-only@^0.0.1
+bun add --exact effect@4.2.1
+```
+
 ```ts title=neon.ts
 import { defineConfig } from "@neon/config/v1";
 
@@ -13,11 +18,29 @@ export default defineConfig({
 ```bash
 neon deploy
 printf 'NEON_AUTH_COOKIE_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env.local
-bun add @neon/auth@^0.9.0 server-only@^0.0.1
-bun add --exact effect@4.2.1
 ```
 
-`neon deploy` adds `NEON_AUTH_BASE_URL` to `.env.local`. The cookie secret is yours to create. It signs the cached session, and later pulls keep it.
+`neon deploy` adds `NEON_AUTH_BASE_URL` to `.env.local` and prints setup steps of its own. Skip those, because this recipe covers them. The cookie secret is yours to create. It signs the cached session. `neon env pull` keeps it when it updates the other variables.
+
+This file lists every variable of the finished app. Commit it, so others know what to set:
+
+```text title=.env.example
+# `neon deploy` and `neon env pull` write these to .env.local.
+DATABASE_URL=
+DATABASE_URL_UNPOOLED=
+NEON_AUTH_BASE_URL=
+NEON_REALTIME_URL=
+NEON_REALTIME_SECRET=
+NEON_AI_GATEWAY_BASE_URL=
+NEON_AI_GATEWAY_TOKEN=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_ENDPOINT_URL_S3=
+AWS_REGION=
+
+# Yours to create, once per environment: openssl rand -base64 32
+NEON_AUTH_COOKIE_SECRET=
+```
 
 ## Read the current user
 

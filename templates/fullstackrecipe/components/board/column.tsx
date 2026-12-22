@@ -1,18 +1,17 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 
 import { useBoard } from "@/collections/provider";
-import { TaskCard } from "@/components/board/task-card";
 import { track } from "@/lib/track";
 import type { Task } from "@/server/realtime";
 
 export function Column(props: {
   readonly status: Task["status"];
   readonly title: string;
-  readonly tasks: readonly Task[];
-  readonly onOpen: (id: string) => void;
+  readonly count: number;
+  readonly children: ReactNode;
 }) {
   const { tasks, workspaceId } = useBoard();
 
@@ -40,14 +39,10 @@ export function Column(props: {
       <h2 className="flex items-baseline gap-2 px-1 text-sm font-medium">
         {props.title}
         <span className="text-muted-foreground tabular-nums">
-          {props.tasks.length}
+          {props.count}
         </span>
       </h2>
-      <ul className="space-y-2">
-        {props.tasks.map((task) => (
-          <TaskCard key={task.id} task={task} onOpen={props.onOpen} />
-        ))}
-      </ul>
+      <ul className="space-y-2">{props.children}</ul>
       <form onSubmit={add} className="relative">
         <Plus className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <input

@@ -4,7 +4,11 @@ The job is a [Neon Function](https://neon.com/docs/compute/functions/overview) w
 
 ## Declare the function and its schedule
 
-The schedule is in UTC.
+The schedule is in UTC, and so is the day of a digest.
+
+```bash
+bun add @neon/functions@^0.11.0
+```
 
 ```diff title=neon.ts
    aiGateway: true,
@@ -21,10 +25,6 @@ The schedule is in UTC.
 +  },
    preview: {
      realtime: {
-```
-
-```bash
-bun add @neon/functions@^0.11.0
 ```
 
 ## Write the function
@@ -244,13 +244,13 @@ export function DigestLine() {
  import { Column } from "@/components/board/column";
 +import { DigestLine } from "@/components/board/digest-line";
  import { MembersDialog } from "@/components/board/members-dialog";
- import { TaskDialog } from "@/components/board/task-dialog";
+ import { TaskCard } from "@/components/board/task-card";
 @@
        )}
        <main className="flex-1 space-y-5 px-4 py-5 sm:px-6">
 +        <DigestLine />
          <div className="grid items-start gap-5 md:grid-cols-3">
-           {COLUMNS.map((column) => (
+           {COLUMNS.map((column) => {
 ```
 
 ## Check
@@ -274,4 +274,4 @@ Keep the board open. Within a minute, a line such as "Digest for Dec 21: 2 compl
 neon triggers update <trigger-id> --branch main --cron "0 13 * * *"
 ```
 
-Calling the function's address yourself returns 401. Only Neon can send the header that starts a run.
+`neon functions get digest` prints the address of the function. A request to it returns 401. Only Neon can send the header that starts a run.

@@ -17,13 +17,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { authClient } from "@/lib/auth-client";
 
 export function UserMenu() {
   const { user } = useAccount();
   const { theme, setTheme } = useTheme();
 
   async function signOut() {
+    // Loaded on demand. It is a large package, and only this button needs it.
+    const { authClient } = await import("@/lib/auth-client");
     await authClient.signOut();
     leaveSession();
   }

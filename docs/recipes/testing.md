@@ -82,6 +82,7 @@ export const newTask = (workspace_id: string, title = "A task"): NewTask => ({
   status: "todo",
   assignee_id: null,
   due_on: null,
+  created_at: new Date(),
 });
 ```
 
@@ -381,7 +382,7 @@ console.log("The browser bundle has no Effect in it.");
 
 ## Run them on a throwaway branch
 
-A new branch has a copy of the data, and its own sign-in, bucket and Realtime. Commit your work first. `neon checkout` changes `.env.local` to the new branch.
+A new branch has a copy of the data, and its own sign-in, bucket and Realtime. Commit your work and stop `bun run dev` first. `neon checkout` changes `.env.local` to the new branch, and a running server keeps the old values.
 
 ```bash
 neon checkout test --create
@@ -397,35 +398,62 @@ In a second terminal:
 bun run test
 ```
 
-Every test passes. Then go back and delete the branch:
+Every test passes. Stop the server, go back, and delete the branch:
 
 ```bash
 neon checkout main
 neon branches delete test
 ```
 
-## Deploy to Vercel
+## Tell your coding agent the rules
 
-```text title=.env.example
-# `neon deploy` and `neon env pull` write these to .env.local.
-DATABASE_URL=
-DATABASE_URL_UNPOOLED=
-NEON_AUTH_BASE_URL=
-NEON_REALTIME_URL=
-NEON_REALTIME_SECRET=
-NEON_AI_GATEWAY_BASE_URL=
-NEON_AI_GATEWAY_TOKEN=
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-AWS_ENDPOINT_URL_S3=
-AWS_REGION=
+You have seen the reasons for these rules in the recipes. Your agent hasn't, once you start a new session. `next dev` maintains the two marked blocks at the end.
 
-# Yours to create, once per environment: openssl rand -base64 32
-NEON_AUTH_COOKIE_SECRET=
+```md title=AGENTS.md
+# Working on this app
+
+Next.js, Effect, TanStack DB and Neon Realtime all change quickly, so check the installed version in `node_modules` before you write against an API.
+
+## Rules
+
+- Components read and write collections in `collections/`. They don't call `fetch`. The exceptions are invites and the assistant, which aren't rows.
+- Access rules live in queries. Every live query in `server/realtime.ts` joins the user's own `members` row, and every write calls `requireMember` or `requireOwner` in the same transaction. Keep row-level security off: Realtime rejects tables that use it.
+- A write returns the transaction id from its own `RETURNING`, or `null` when nothing changed.
+- Read the session with `getUser()` in a page or route handler, before any Effect runs. Next.js request functions throw to signal a dynamic page, and an Effect would turn that into a failure.
+- Browser code imports only types from `shared/` and `server/`. `bun run check:bundle` fails otherwise.
+- `effect` is pinned to an exact version, because its HTTP API modules may change in a minor release.
+- Column names and their keys in `server/db/schema.ts` are snake_case. Live rows are keyed by column name.
+- After changing `neon.ts`, run `neon deploy`. After changing the schema, run `bun run db:generate` and `bun run db:migrate`.
+
+## Before you finish
+
+Run `bun run typecheck`, `bun run fmt`, and `bun run test` against a running app. Try the change in two browser windows signed in as two people.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
 ```
 
+## Deploy to Vercel
+
+You have developed on the `main` branch of your Neon project so far. From here on, it is production. Keep working on a branch of your own, which you create with `neon checkout dev --create`.
+
 1. Push the repository to GitHub and import it at [vercel.com/new](https://vercel.com/new).
-2. Add every variable from `.env.example` to the Vercel project. Take the values from `.env.local`, and create a new `NEON_AUTH_COOKIE_SECRET` for production. `DATABASE_URL_UNPOOLED` is only for migrations, so the app doesn't need it.
+2. Add the variables from `.env.example` to the Vercel project, except `DATABASE_URL_UNPOOLED`, which is only for migrations. Take the values from `.env.local` while `main` is checked out, and create a new `NEON_AUTH_COOKIE_SECRET`.
 3. Deploy, and note the address.
 4. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it:
 
@@ -434,7 +462,7 @@ NEON_AUTH_COOKIE_SECRET=
    neon neon-auth domain add https://my-app.vercel.app
    ```
 
-5. When the schema changes, run `bun run db:migrate` against the production branch before you deploy the code that needs it.
+5. When the schema changes, check out `main` and run `bun run db:migrate` before you deploy the code that needs it.
 
 Preview deployments get a new address each time. Realtime and sign-in only work on the ones you add.
 
@@ -442,4 +470,4 @@ Preview deployments get a new address each time. Realtime and sign-in only work 
 
 Open the deployed app and go through the check of [the board recipe](/recipes/project-board) again. If changes only appear after a reload, the address is missing from `allowedOrigins`.
 
-That is the whole app. Change what you like: the code is yours, and nothing updates it from here.
+That is the whole app. Nothing updates it from here, so change whatever you like.

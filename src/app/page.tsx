@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import {
@@ -14,7 +15,8 @@ import {
 import boardDark from "../../public/board-dark.png";
 import boardLight from "../../public/board-light.png";
 
-const PROMPT = `Build the app from ${SITE_URL}/llms.txt in this folder. Follow the recipes in order and run the check at the end of each one before you start the next.`;
+const STARTER_URL = `${REPO_URL}/tree/main/${STARTER_PATH}`;
+const PROMPT = `Build the app from ${SITE_URL}/llms.txt. The first recipe creates a my-app folder here. Follow the recipes in order, and run the check at the end of each one before you start the next. Ask me before you create accounts or projects, and for checks you can't run yourself.`;
 
 export default function HomePage() {
   return (
@@ -22,24 +24,28 @@ export default function HomePage() {
       <section className="space-y-8">
         <div className="max-w-2xl space-y-4">
           <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-            Recipes your coding agent can build a full stack app from
+            Build a full stack app with your coding agent, one recipe at a time
           </h1>
           <p className="text-lg text-pretty text-muted-foreground">
             {recipes.length} steps lead from an empty folder to a team project
             board with sign-in, live tasks, private files, a daily digest and an
-            assistant. It runs on Next.js, Effect, TanStack DB and Neon, and the
-            code is yours.
+            assistant. It runs on Next.js, Effect, TanStack DB and Neon.
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <Snippet title="Give your agent this prompt" text={PROMPT} />
-          <Snippet
-            title="Or start from the finished app"
-            text={CLONE_COMMAND}
-          />
+          <Snippet title="Or start from the finished app" text={CLONE_COMMAND}>
+            <a href={`${STARTER_URL}#start`} className="link text-sm">
+              Then follow the setup in its README
+            </a>
+          </Snippet>
         </div>
+        <p className="text-sm text-muted-foreground">
+          You need Bun 1.4, Node.js 22.18 and a Neon account. The assistant also
+          needs AI Gateway credits.
+        </p>
         <a
-          href={`${REPO_URL}/tree/main/${STARTER_PATH}`}
+          href={STARTER_URL}
           className="block overflow-hidden rounded-xl border"
         >
           {[
@@ -80,11 +86,12 @@ export default function HomePage() {
           ))}
         </ol>
         <p className="text-muted-foreground">
-          Every page is also Markdown: add <code>.md</code> to its address.{" "}
+          Add <code>.md</code> to the address of any page to get it as Markdown.
+          There is also{" "}
           <Link href={`/recipes/${cookbook.slug}`} className="link">
-            All recipes on one page
-          </Link>
-          , and{" "}
+            one page with all recipes
+          </Link>{" "}
+          and{" "}
           <Link href={`/recipes/${skill.slug}`} className="link">
             a skill for your agent
           </Link>
@@ -98,19 +105,22 @@ export default function HomePage() {
 function Snippet({
   title,
   text,
+  children,
 }: {
   readonly title: string;
   readonly text: string;
+  readonly children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+    <div className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="font-medium">{title}</h2>
         <CopyButton text={text} />
       </div>
-      <p className="font-mono text-sm break-words text-muted-foreground">
+      <p className="font-mono text-sm wrap-anywhere text-muted-foreground">
         {text}
       </p>
+      {children}
     </div>
   );
 }

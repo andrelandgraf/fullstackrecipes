@@ -117,8 +117,16 @@ export type Lookup =
  * following redirects, so a removed slug answers with its replacement.
  */
 export async function lookup(slug: string): Promise<Lookup> {
-  const page = findPage(slug) ?? findPage(removed[slug] ?? "");
+  const page = findPage(slug);
   if (page) return { status: 200, markdown: await loadPage(page) };
+  const replacement = findPage(removed[slug] ?? "");
+  if (replacement) {
+    const notice = `> The recipe "${slug}" was removed. This one covers the topic now. It is one step of a series and changes files from the steps before it. Start at ${SITE_URL}/llms.txt.`;
+    return {
+      status: 200,
+      markdown: `${notice}\n\n${await loadPage(replacement)}`,
+    };
+  }
   if (slug in removed) {
     return {
       status: 410,

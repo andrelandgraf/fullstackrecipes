@@ -13,8 +13,8 @@ The gateway uses prepaid credits. Buy some on the Billing page of the [Neon Cons
 ```
 
 ```bash
-neon deploy
 bun add ai@^7.1.14 @ai-sdk/react@^4.0.210 @neon/ai-sdk-provider@^1.9.2
+neon deploy
 ```
 
 ## Define the endpoint
@@ -111,13 +111,17 @@ export const AssistantApi = HttpApiBuilder.group(
           return yield* new NotFound({ message: "Workspace not found." });
         }
 
+        const today = new Date().toISOString().slice(0, 10);
         const result = streamText({
           model: neon(MODEL),
           system: [
             `You answer questions about the project board "${workspace.name}".`,
-            `You are talking to ${user.name}. Today is ${new Date().toDateString()}.`,
+            `You are talking to ${user.name}. Today is ${today}. All times are UTC.`,
             "Look tasks up before you answer. Be brief, and write plain text without Markdown.",
             "You can only read the board.",
+            // Lookups aren't sent back with the history. Without this line, the
+            // model apologizes for earlier answers that seem to have no source.
+            "Your earlier answers were based on lookups that you no longer see.",
           ].join("\n"),
           messages: [...payload.messages],
           tools: {
@@ -367,7 +371,7 @@ bun run typecheck
 bun run dev
 ```
 
-1. Open **Assistant** and ask "What is overdue?". The answer names tasks from this board and arrives word by word.
+1. Open **Assistant** and ask "What is overdue?". The answer names tasks from this board and appears while it is being written.
 2. Ask for something long and press **Stop**. The answer ends there, and you can ask the next question.
 
 A different model is a different `MODEL` in `server/assistant.ts`. Pick an id from [neon.com/models](https://neon.com/models).
