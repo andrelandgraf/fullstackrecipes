@@ -9,7 +9,6 @@ Read `CONTRIBUTING.md` for the layout, the recipe format and the published addre
 - A recipe builds on the ones before it and on nothing else. It ends with a check that someone can run and see pass.
 - Write for an agent that has only the recipe: exact commands, complete files, and the reason for each decision that isn't obvious.
 - Only use released packages and documented features. This repository is public.
-- `skills/` other than `use-fullstackrecipes`, and `public/r/`, are published files for an earlier version. Leave them unchanged.
 
 ## Code style
 
