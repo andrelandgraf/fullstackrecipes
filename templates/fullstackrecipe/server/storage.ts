@@ -12,8 +12,9 @@ type FileRef = { readonly id: string; readonly workspace_id: string };
 // here, and `accept` copies them to a key that no browser can write to. The
 // server checked the workspace id, so a file uploaded to one workspace can't
 // be attached in another.
+const PENDING = "pending/";
 const pendingKeyOf = (file: FileRef) =>
-  `pending/${file.workspace_id}/${file.id}`;
+  `${PENDING}${file.workspace_id}/${file.id}`;
 
 // The bucket is private and its credential can read everything in it, so the
 // browser only ever gets a URL for one file, for a short time.
@@ -116,9 +117,11 @@ export class Storage extends Context.Service<
       removeUploads: (date) =>
         call(async () => {
           const old: string[] = [];
-          for await (const file of files.listAll({ prefix: "pending/" })) {
+          for await (const file of files.listAll({ prefix: PENDING })) {
             const { key, lastModified } = file;
-            if (lastModified && lastModified < date.getTime()) old.push(key);
+            if (lastModified !== undefined && lastModified < date.getTime()) {
+              old.push(key);
+            }
           }
           await deleteAll(old);
           return old.length;

@@ -36,8 +36,9 @@ type FileRef = { readonly id: string; readonly workspace_id: string };
 // here, and `accept` copies them to a key that no browser can write to. The
 // server checked the workspace id, so a file uploaded to one workspace can't
 // be attached in another.
+const PENDING = "pending/";
 const pendingKeyOf = (file: FileRef) =>
-  `pending/${file.workspace_id}/${file.id}`;
+  `${PENDING}${file.workspace_id}/${file.id}`;
 
 // The bucket is private and its credential can read everything in it, so the
 // browser only ever gets a URL for one file, for a short time.
@@ -140,9 +141,11 @@ export class Storage extends Context.Service<
       removeUploads: (date) =>
         call(async () => {
           const old: string[] = [];
-          for await (const file of files.listAll({ prefix: "pending/" })) {
+          for await (const file of files.listAll({ prefix: PENDING })) {
             const { key, lastModified } = file;
-            if (lastModified && lastModified < date.getTime()) old.push(key);
+            if (lastModified !== undefined && lastModified < date.getTime()) {
+              old.push(key);
+            }
           }
           await deleteAll(old);
           return old.length;
@@ -250,23 +253,15 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          yield* database.write(async (tx) => {
+            await requireNewFile(tx, payload, user.id);
+            await requireTask(tx, payload);
+          });
           const { key, size } = yield* storage.accept(payload);
           const attach = database.write(async (tx) => {
+            // Checked again, because copying the file took a while.
             await requireMember(tx, payload.workspace_id, user.id);
-            const [task] = await tx
-              .select({ id: tasks.id })
-              .from(tasks)
-              .where(
-                and(
-                  eq(tasks.id, payload.task_id),
-                  eq(tasks.workspace_id, payload.workspace_id),
-                ),
-              )
-              .for("share");
-            if (!task) {
-              throw new NotFound({ message: "That task no longer exists." });
-            }
+            await requireTask(tx, payload);
             const [row] = await tx
               .insert(attachments)
               .values({ ...payload, file_key: key, size, uploaded_by: user.id })
@@ -357,6 +352,23 @@ async function requireNewFile(
     .from(attachments)
     .where(eq(attachments.id, file.id));
   if (existing) throw new Invalid({ message: "That already exists." });
+}
+
+async function requireTask(
+  tx: Tx,
+  file: { readonly task_id: string; readonly workspace_id: string },
+) {
+  const [task] = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.id, file.task_id),
+        eq(tasks.workspace_id, file.workspace_id),
+      ),
+    )
+    .for("share");
+  if (!task) throw new NotFound({ message: "That task no longer exists." });
 }
 ```
 
@@ -817,6 +829,8 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 +  }
 +
 +  function insert(file: File, row: Attachment) {
++    // An error can also mean that only the answer got lost.
++    if (attachments.has(row.id)) return;
 +    track(attachments.insert(row, { metadata: { file } }), {
 +      name: row.name,
 +      run: () => insert(file, row),

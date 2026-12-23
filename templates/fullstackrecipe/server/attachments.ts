@@ -35,23 +35,15 @@ export const AttachmentsApi = HttpApiBuilder.group(
         "create",
         Effect.fn("attachments.create")(function* ({ payload }) {
           const user = yield* CurrentUser;
-          yield* database.write((tx) => requireNewFile(tx, payload, user.id));
+          yield* database.write(async (tx) => {
+            await requireNewFile(tx, payload, user.id);
+            await requireTask(tx, payload);
+          });
           const { key, size } = yield* storage.accept(payload);
           const attach = database.write(async (tx) => {
+            // Checked again, because copying the file took a while.
             await requireMember(tx, payload.workspace_id, user.id);
-            const [task] = await tx
-              .select({ id: tasks.id })
-              .from(tasks)
-              .where(
-                and(
-                  eq(tasks.id, payload.task_id),
-                  eq(tasks.workspace_id, payload.workspace_id),
-                ),
-              )
-              .for("share");
-            if (!task) {
-              throw new NotFound({ message: "That task no longer exists." });
-            }
+            await requireTask(tx, payload);
             const [row] = await tx
               .insert(attachments)
               .values({ ...payload, file_key: key, size, uploaded_by: user.id })
@@ -142,4 +134,21 @@ async function requireNewFile(
     .from(attachments)
     .where(eq(attachments.id, file.id));
   if (existing) throw new Invalid({ message: "That already exists." });
+}
+
+async function requireTask(
+  tx: Tx,
+  file: { readonly task_id: string; readonly workspace_id: string },
+) {
+  const [task] = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.id, file.task_id),
+        eq(tasks.workspace_id, file.workspace_id),
+      ),
+    )
+    .for("share");
+  if (!task) throw new NotFound({ message: "That task no longer exists." });
 }

@@ -26,15 +26,17 @@ export function track(
       toast.info(cause.message);
       return;
     }
-    toast.error(
-      cause instanceof Error ? cause.message : "Couldn't save.",
-      retry && {
-        description: retry.name,
-        action: { label: "Try again", onClick: retry.run },
-        duration: Infinity,
-        closeButton: true,
-      },
-    );
+    const message = cause instanceof Error ? cause.message : "Couldn't save.";
+    if (!retry) {
+      toast.error(message);
+      return;
+    }
+    toast.error(`"${retry.name}" wasn't saved.`, {
+      description: message,
+      action: { label: "Try again", onClick: retry.run },
+      duration: Infinity,
+      closeButton: true,
+    });
   });
   return transaction;
 }
@@ -60,7 +62,11 @@ export const dayOf = (date: Date) =>
     .toISOString()
     .slice(0, 10);
 
-const subscribe = () => () => {};
+// A tab that stayed open overnight shows the new day when someone returns.
+function subscribe(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
 
 /** Null while the server renders, because it doesn't know the time zone. */
 export const useToday = () =>
@@ -444,6 +450,8 @@ export function Column(props: {
 
   // With the same id each time, so a second try can't add the task twice.
   function insert(task: Task) {
+    // An error can also mean that only the answer got lost.
+    if (tasks.has(task.id)) return;
     track(tasks.insert(task), { name: task.title, run: () => insert(task) });
   }
 
@@ -682,7 +690,7 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
   async function copy(link: string) {
     try {
       await navigator.clipboard.writeText(link);
-      toast.success("Invite link copied. It works for 7 days.");
+      toast.success("Invite link copied.");
     } catch {
       toast.info("Your browser didn't allow copying. Select the link instead.");
     }
@@ -706,7 +714,8 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
           <DialogTitle>Members</DialogTitle>
           {isOwner && (
             <DialogDescription>
-              Anyone with an invite link can join as a member.
+              Anyone with an invite link can join as a member. A link works for
+              7 days, or until you remove someone.
             </DialogDescription>
           )}
         </DialogHeader>
@@ -724,7 +733,11 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
                 (isOwner || person.user_id === user.id) && (
                   <Button
                     variant="ghost"
-                    onClick={() => track(members.delete(person.user_id))}
+                    onClick={() => {
+                      // The server deletes every invite link with the member.
+                      setLink(null);
+                      track(members.delete(person.user_id));
+                    }}
                   >
                     {person.user_id === user.id ? "Leave" : "Remove"}
                   </Button>

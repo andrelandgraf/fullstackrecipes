@@ -431,7 +431,6 @@ describe("assistant", () => {
   it("won't talk about someone else's board", async () => {
     const response = await outsider.call("POST", "/assistant", {
       workspace_id: workspaceId,
-      today: "2026-12-31",
       messages: [{ role: "user", content: "What is overdue?" }],
     });
     expect(response.status).toBe(404);
@@ -440,7 +439,6 @@ describe("assistant", () => {
   it("only accepts text", async () => {
     const response = await owner.call("POST", "/assistant", {
       workspace_id: workspaceId,
-      today: "2026-12-31",
       messages: [
         { role: "user", content: [{ type: "file", url: "http://localhost" }] },
       ],
@@ -494,6 +492,7 @@ A new branch has a copy of the data, and its own sign-in, bucket and Realtime. C
 
 ```bash
 neon checkout test --create
+neon neon-auth domain allow-localhost enable --branch test
 bun run db:migrate
 bun run build
 bun run check:bundle
@@ -573,10 +572,10 @@ You have developed on the `main` branch of your Neon project so far. From here o
    neon neon-auth domain allow-localhost disable
    ```
 
-   The last command is there because production doesn't need localhost. New branches copy the setting from `main`, and without it sign-in on your machine fails with "Invalid origin". So turn it on for each branch you use locally, such as `dev` and `test`:
+   The last command is there because production doesn't need localhost. Your `dev` branch still allows it, because you created it before. A branch you create from now on copies the setting from `main`, and sign-in on your machine fails with "Invalid origin". Turn it on right after you create one:
 
    ```bash
-   neon neon-auth domain allow-localhost enable --branch dev
+   neon neon-auth domain allow-localhost enable --branch my-new-branch
    ```
 
 6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy --update-existing` when `neon.ts` or the digest changed, because Vercel doesn't deploy those.

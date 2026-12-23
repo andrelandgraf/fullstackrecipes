@@ -34,6 +34,8 @@ export function Column(props: {
 
   // With the same id each time, so a second try can't add the task twice.
   function insert(task: Task) {
+    // An error can also mean that only the answer got lost.
+    if (tasks.has(task.id)) return;
     track(tasks.insert(task), { name: task.title, run: () => insert(task) });
   }
 

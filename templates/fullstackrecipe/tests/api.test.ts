@@ -342,7 +342,6 @@ describe("assistant", () => {
   it("won't talk about someone else's board", async () => {
     const response = await outsider.call("POST", "/assistant", {
       workspace_id: workspaceId,
-      today: "2026-12-31",
       messages: [{ role: "user", content: "What is overdue?" }],
     });
     expect(response.status).toBe(404);
@@ -351,7 +350,6 @@ describe("assistant", () => {
   it("only accepts text", async () => {
     const response = await owner.call("POST", "/assistant", {
       workspace_id: workspaceId,
-      today: "2026-12-31",
       messages: [
         { role: "user", content: [{ type: "file", url: "http://localhost" }] },
       ],

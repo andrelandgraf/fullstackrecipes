@@ -19,15 +19,17 @@ export function track(
       toast.info(cause.message);
       return;
     }
-    toast.error(
-      cause instanceof Error ? cause.message : "Couldn't save.",
-      retry && {
-        description: retry.name,
-        action: { label: "Try again", onClick: retry.run },
-        duration: Infinity,
-        closeButton: true,
-      },
-    );
+    const message = cause instanceof Error ? cause.message : "Couldn't save.";
+    if (!retry) {
+      toast.error(message);
+      return;
+    }
+    toast.error(`"${retry.name}" wasn't saved.`, {
+      description: message,
+      action: { label: "Try again", onClick: retry.run },
+      duration: Infinity,
+      closeButton: true,
+    });
   });
   return transaction;
 }

@@ -53,7 +53,7 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
   async function copy(link: string) {
     try {
       await navigator.clipboard.writeText(link);
-      toast.success("Invite link copied. It works for 7 days.");
+      toast.success("Invite link copied.");
     } catch {
       toast.info("Your browser didn't allow copying. Select the link instead.");
     }
@@ -77,7 +77,8 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
           <DialogTitle>Members</DialogTitle>
           {isOwner && (
             <DialogDescription>
-              Anyone with an invite link can join as a member.
+              Anyone with an invite link can join as a member. A link works for
+              7 days, or until you remove someone.
             </DialogDescription>
           )}
         </DialogHeader>
@@ -95,7 +96,11 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
                 (isOwner || person.user_id === user.id) && (
                   <Button
                     variant="ghost"
-                    onClick={() => track(members.delete(person.user_id))}
+                    onClick={() => {
+                      // The server deletes every invite link with the member.
+                      setLink(null);
+                      track(members.delete(person.user_id));
+                    }}
                   >
                     {person.user_id === user.id ? "Leave" : "Remove"}
                   </Button>

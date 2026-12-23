@@ -54,11 +54,12 @@ export const AssistantApi = HttpApiBuilder.group(
         }
         yield* database.write((tx) => countUse(tx, user.id, "question"));
 
+        const today = payload.today ?? new Date().toISOString().slice(0, 10);
         const result = streamText({
           model: neon(MODEL),
           system: [
             `You answer questions about the project board "${workspace.name}".`,
-            `You are talking to ${user.name}. Today is ${payload.today}. All times are UTC.`,
+            `You are talking to ${user.name}. Today is ${today}. All times are UTC.`,
             "Look tasks up before you answer. Be brief, and write plain text without Markdown.",
             "You can only read the board.",
             // Lookups aren't sent back with the history. Without this line, the

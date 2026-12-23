@@ -184,6 +184,8 @@ function Files({
   }
 
   function insert(file: File, row: Attachment) {
+    // An error can also mean that only the answer got lost.
+    if (attachments.has(row.id)) return;
     track(attachments.insert(row, { metadata: { file } }), {
       name: row.name,
       run: () => insert(file, row),
