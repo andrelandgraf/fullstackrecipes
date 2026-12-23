@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { track } from "@/lib/track";
-import type { Task } from "@/server/realtime";
+import type { Attachment, Task } from "@/server/realtime";
 
 const STATUSES: { value: Task["status"]; label: string }[] = [
   { value: "todo", label: "To do" },
@@ -170,22 +170,24 @@ function Files({
 
   function attach(event: ChangeEvent<HTMLInputElement>) {
     for (const file of event.currentTarget.files ?? []) {
-      track(
-        attachments.insert(
-          {
-            id: crypto.randomUUID(),
-            workspace_id: task.workspace_id,
-            task_id: task.id,
-            name: file.name.slice(-200).trim() || "File",
-            size: file.size,
-            uploaded_by: user.id,
-            created_at: new Date(),
-          },
-          { metadata: { file } },
-        ),
-      );
+      insert(file, {
+        id: crypto.randomUUID(),
+        workspace_id: task.workspace_id,
+        task_id: task.id,
+        name: file.name.slice(-200).trim() || "File",
+        size: file.size,
+        uploaded_by: user.id,
+        created_at: new Date(),
+      });
     }
     event.currentTarget.value = "";
+  }
+
+  function insert(file: File, row: Attachment) {
+    track(attachments.insert(row, { metadata: { file } }), {
+      name: row.name,
+      run: () => insert(file, row),
+    });
   }
 
   return (

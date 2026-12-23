@@ -1,10 +1,10 @@
-Once a day, a job counts what happened on each board and writes one row per workspace. The board shows the latest one.
+Once a day, a job counts what happened on each board and writes one row per workspace. The board shows the latest one. The same job deletes uploads that were never attached to a task.
 
-The job is a [Neon Function](https://neon.com/docs/compute/functions/overview) with a cron trigger. It runs next to the database and uses the same `Database` service and schema as the app.
+The job is a [Neon Function](https://neon.com/docs/compute/functions/overview) with a cron trigger. It runs next to the database and uses the same `Database` and `Storage` services as the app. Neon gives it the variables for both.
 
 ## Declare the function and its schedule
 
-The schedule is in UTC, and so is the day of a digest.
+The schedule is in UTC, and so is the day of a digest. The board marks a task as overdue by the day where the user is, so the two can differ for a few hours.
 
 ```bash
 bun add @neon/functions@^0.11.0
@@ -32,12 +32,14 @@ bun add @neon/functions@^0.11.0
 ```ts title=functions/digest.ts
 import { parseTriggerDelivery } from "@neon/functions/triggers";
 import { sql } from "drizzle-orm";
-import { Effect, ManagedRuntime } from "effect";
+import { Effect, Layer, ManagedRuntime } from "effect";
 
 import { Database } from "../server/db";
 import { digests, tasks, workspaces } from "../server/db/schema";
+import { Storage } from "../server/storage";
 
-const runtime = ManagedRuntime.make(Database.layer);
+const runtime = ManagedRuntime.make(Layer.merge(Database.layer, Storage.layer));
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // A Neon Function has a public URL. `parseTriggerDelivery` checks a header that
 // only Neon can set, so nobody else can start a run.
@@ -47,16 +49,27 @@ export default async function handler(request: Request): Promise<Response> {
   if (delivery.invocation.type !== "schedule") {
     return new Response("Expected a schedule", { status: 400 });
   }
-  const at = delivery.invocation.data.scheduledAt;
-  const written = await runtime.runPromise(writeDigests(new Date(at)));
-  return Response.json({ written });
+  const at = new Date(delivery.invocation.data.scheduledAt);
+  return Response.json(await runtime.runPromise(runDaily(at)));
 }
 
+const runDaily = Effect.fn("digest.run")(function* (at: Date) {
+  const storage = yield* Storage;
+  const dayBefore = new Date(at.getTime() - DAY_MS);
+  const written = yield* writeDigests(at, dayBefore);
+  // Files that were uploaded, but never attached to a task.
+  const removed = yield* storage.removeUploads(dayBefore);
+  return { written, removed };
+});
+
 /** One row per workspace and day. A repeated delivery changes nothing. */
-const writeDigests = Effect.fn("digest.write")(function* (at: Date) {
+const writeDigests = Effect.fn("digest.write")(function* (
+  at: Date,
+  dayBefore: Date,
+) {
   const database = yield* Database;
   const day = at.toISOString().slice(0, 10);
-  const since = new Date(at.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const since = dayBefore.toISOString();
   return yield* database.write(async (tx) => {
     const rows = await tx
       .insert(digests)

@@ -226,6 +226,8 @@ const attachments = HttpApiGroup.make("attachments")
 // download, and tool results, which a caller could make up.
 export const ChatRequest = Schema.Struct({
   workspace_id: Id,
+  // Where the user is. The server only knows the day in UTC.
+  today: Day,
   messages: Schema.Array(
     Schema.Struct({
       role: Schema.Literals(["user", "assistant"]),

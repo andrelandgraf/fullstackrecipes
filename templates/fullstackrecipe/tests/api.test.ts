@@ -277,6 +277,16 @@ describe("attachments", () => {
     expect(await stored.text()).toBe("hello");
   });
 
+  it("keeps an upload that was refused, for another try", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attach = (task_id: string) =>
+      member.call("POST", "/attachments", { ...file, task_id, name: "a.txt" });
+    expect((await attach(crypto.randomUUID())).status).toBe(404);
+    expect((await attach(task.id)).status).toBe(200);
+  });
+
   it("refuses a file for a task that is gone", async () => {
     const task = await addTask(owner);
     const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
@@ -332,6 +342,7 @@ describe("assistant", () => {
   it("won't talk about someone else's board", async () => {
     const response = await outsider.call("POST", "/assistant", {
       workspace_id: workspaceId,
+      today: "2026-12-31",
       messages: [{ role: "user", content: "What is overdue?" }],
     });
     expect(response.status).toBe(404);
@@ -340,6 +351,7 @@ describe("assistant", () => {
   it("only accepts text", async () => {
     const response = await owner.call("POST", "/assistant", {
       workspace_id: workspaceId,
+      today: "2026-12-31",
       messages: [
         { role: "user", content: [{ type: "file", url: "http://localhost" }] },
       ],

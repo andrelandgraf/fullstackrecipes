@@ -9,7 +9,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 type FileRef = { readonly id: string; readonly workspace_id: string };
 
 // An upload address works more than once until it expires. So uploads land
-// here, and `accept` moves them to a key that no browser can write to. The
+// here, and `accept` copies them to a key that no browser can write to. The
 // server checked the workspace id, so a file uploaded to one workspace can't
 // be attached in another.
 const pendingKeyOf = (file: FileRef) =>
@@ -27,7 +27,7 @@ export class Storage extends Context.Service<
       { url: string; fields: Record<string, string> },
       Unavailable
     >;
-    /** Takes an uploaded file into use. */
+    /** Copies an uploaded file to its own key. */
     readonly accept: (
       file: FileRef,
     ) => Effect.Effect<{ key: string; size: number }, Invalid | Unavailable>;
@@ -36,6 +36,9 @@ export class Storage extends Context.Service<
       name: string,
     ) => Effect.Effect<string, Unavailable>;
     readonly remove: (keys: readonly string[]) => Effect.Effect<void>;
+    readonly removeUpload: (file: FileRef) => Effect.Effect<void>;
+    /** Deletes uploads from before `date` that were never attached. */
+    readonly removeUploads: (date: Date) => Effect.Effect<number, Unavailable>;
   }
 >()("app/Storage", {
   make: Effect.gen(function* () {
@@ -51,6 +54,18 @@ export class Storage extends Context.Service<
         Effect.mapError(
           () => new Unavailable({ message: "File storage is unavailable." }),
         ),
+      );
+
+    const deleteAll = async (keys: string[]) => {
+      if (keys.length === 0) return;
+      const { errors } = await files.delete(keys);
+      if (errors?.length) throw errors;
+    };
+    // The rows are settled, so a failure here only leaves unused bytes.
+    const remove = (keys: readonly string[]) =>
+      call(() => deleteAll([...keys])).pipe(
+        Effect.ignore,
+        Effect.withSpan("storage.remove"),
       );
 
     return {
@@ -72,7 +87,7 @@ export class Storage extends Context.Service<
           // each other's file.
           const key = `${file.workspace_id}/${crypto.randomUUID()}`;
           try {
-            await files.move(pendingKeyOf(file), key);
+            await files.copy(pendingKeyOf(file), key);
             return { key, size: (await files.head(key)).size };
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
@@ -96,14 +111,18 @@ export class Storage extends Context.Service<
             responseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
           }),
         ).pipe(Effect.withSpan("storage.sign_download")),
-      // The rows are already gone, so a failure here only leaves unused bytes.
-      remove: (keys) =>
-        keys.length === 0
-          ? Effect.void
-          : call(async () => {
-              const { errors } = await files.delete([...keys]);
-              if (errors?.length) throw errors;
-            }).pipe(Effect.ignore, Effect.withSpan("storage.remove")),
+      remove,
+      removeUpload: (file) => remove([pendingKeyOf(file)]),
+      removeUploads: (date) =>
+        call(async () => {
+          const old: string[] = [];
+          for await (const file of files.listAll({ prefix: "pending/" })) {
+            const { key, lastModified } = file;
+            if (lastModified && lastModified < date.getTime()) old.push(key);
+          }
+          await deleteAll(old);
+          return old.length;
+        }).pipe(Effect.withSpan("storage.remove_uploads")),
     };
   }),
 }) {

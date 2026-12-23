@@ -28,6 +28,8 @@ neon deploy
 +// download, and tool results, which a caller could make up.
 +export const ChatRequest = Schema.Struct({
 +  workspace_id: Id,
++  // Where the user is. The server only knows the day in UTC.
++  today: Day,
 +  messages: Schema.Array(
 +    Schema.Struct({
 +      role: Schema.Literals(["user", "assistant"]),
@@ -117,12 +119,11 @@ export const AssistantApi = HttpApiBuilder.group(
         }
         yield* database.write((tx) => countUse(tx, user.id, "question"));
 
-        const today = new Date().toISOString().slice(0, 10);
         const result = streamText({
           model: neon(MODEL),
           system: [
             `You answer questions about the project board "${workspace.name}".`,
-            `You are talking to ${user.name}. Today is ${today}. All times are UTC.`,
+            `You are talking to ${user.name}. Today is ${payload.today}. All times are UTC.`,
             "Look tasks up before you answer. Be brief, and write plain text without Markdown.",
             "You can only read the board.",
             // Lookups aren't sent back with the history. Without this line, the
@@ -246,6 +247,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { dayOf } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import type { ChatRequest } from "@/shared/api";
 
@@ -274,6 +276,7 @@ export function Assistant() {
         prepareSendMessagesRequest: ({ messages }) => {
           const body: ChatRequest = {
             workspace_id: workspaceId,
+            today: dayOf(new Date()),
             // The recent turns, starting and ending with a question.
             messages: messages.slice(-9).flatMap(({ role, parts }) => {
               const content = textOf(parts);

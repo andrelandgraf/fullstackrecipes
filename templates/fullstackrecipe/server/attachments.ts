@@ -58,14 +58,16 @@ export const AttachmentsApi = HttpApiBuilder.group(
               .returning({ txid });
             return { txid: row?.txid ?? null };
           });
-          // Refused after all, for example because the task was just deleted.
+          // The upload stays until the row exists, so a refused call can be
+          // sent again.
           return yield* attach.pipe(
             Effect.tapErrorTag(["Invalid", "NotFound"], () =>
               storage.remove([key]),
             ),
+            Effect.tap(() => storage.removeUpload(payload)),
           );
         }),
-        // Finishes even if the browser leaves after the file was moved.
+        // Finishes even if the browser leaves after the file was copied.
         { uninterruptible: true },
       )
       .handle(

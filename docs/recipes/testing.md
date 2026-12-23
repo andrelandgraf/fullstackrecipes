@@ -366,6 +366,16 @@ describe("attachments", () => {
     expect(await stored.text()).toBe("hello");
   });
 
+  it("keeps an upload that was refused, for another try", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attach = (task_id: string) =>
+      member.call("POST", "/attachments", { ...file, task_id, name: "a.txt" });
+    expect((await attach(crypto.randomUUID())).status).toBe(404);
+    expect((await attach(task.id)).status).toBe(200);
+  });
+
   it("refuses a file for a task that is gone", async () => {
     const task = await addTask(owner);
     const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
@@ -421,6 +431,7 @@ describe("assistant", () => {
   it("won't talk about someone else's board", async () => {
     const response = await outsider.call("POST", "/assistant", {
       workspace_id: workspaceId,
+      today: "2026-12-31",
       messages: [{ role: "user", content: "What is overdue?" }],
     });
     expect(response.status).toBe(404);
@@ -429,12 +440,29 @@ describe("assistant", () => {
   it("only accepts text", async () => {
     const response = await owner.call("POST", "/assistant", {
       workspace_id: workspaceId,
+      today: "2026-12-31",
       messages: [
         { role: "user", content: [{ type: "file", url: "http://localhost" }] },
       ],
     });
     expect(response.status).toBe(400);
   });
+});
+```
+
+One more test needs no app and no database. A task is overdue by the day where the user is, and the test covers two time zones:
+
+```ts title=tests/day.test.ts
+import { expect, it } from "vitest";
+
+import { dayOf } from "../lib/day";
+
+it("takes the day from the user's time zone", () => {
+  const instant = new Date("2026-12-23T20:00:00Z");
+  process.env.TZ = "Pacific/Kiritimati"; // UTC+14
+  expect(dayOf(instant)).toBe("2026-12-24");
+  process.env.TZ = "America/Los_Angeles"; // UTC-8
+  expect(dayOf(new Date("2026-12-24T03:00:00Z"))).toBe("2026-12-23");
 });
 ```
 
@@ -542,6 +570,13 @@ You have developed on the `main` branch of your Neon project so far. From here o
    neon checkout main
    neon deploy --update-existing
    neon neon-auth domain add https://my-app.vercel.app
+   neon neon-auth domain allow-localhost disable
+   ```
+
+   The last command is there because production doesn't need localhost. New branches copy the setting from `main`, and without it sign-in on your machine fails with "Invalid origin". So turn it on for each branch you use locally, such as `dev` and `test`:
+
+   ```bash
+   neon neon-auth domain allow-localhost enable --branch dev
    ```
 
 6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy --update-existing` when `neon.ts` or the digest changed, because Vercel doesn't deploy those.

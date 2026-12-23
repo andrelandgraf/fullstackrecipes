@@ -2,7 +2,7 @@ Files go from the browser straight to a private [Object Storage](https://neon.co
 
 1. The browser asks for an upload address. The server checks membership and signs one that accepts up to 10 MB.
 2. The browser uploads the file.
-3. The browser asks for the row. The server checks membership again, moves the file to its final place, and reads the size there instead of believing the browser. The upload address keeps working for two minutes, and it can't reach that place.
+3. The browser asks for the row. The server checks membership again, copies the file to its final place, and reads the size there instead of believing the browser. The upload address keeps working for two minutes, and it can't reach that place. The upload itself goes away once the row exists, so a request that failed can be sent again.
 
 ## Create the bucket
 
@@ -33,7 +33,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 type FileRef = { readonly id: string; readonly workspace_id: string };
 
 // An upload address works more than once until it expires. So uploads land
-// here, and `accept` moves them to a key that no browser can write to. The
+// here, and `accept` copies them to a key that no browser can write to. The
 // server checked the workspace id, so a file uploaded to one workspace can't
 // be attached in another.
 const pendingKeyOf = (file: FileRef) =>
@@ -51,7 +51,7 @@ export class Storage extends Context.Service<
       { url: string; fields: Record<string, string> },
       Unavailable
     >;
-    /** Takes an uploaded file into use. */
+    /** Copies an uploaded file to its own key. */
     readonly accept: (
       file: FileRef,
     ) => Effect.Effect<{ key: string; size: number }, Invalid | Unavailable>;
@@ -60,6 +60,9 @@ export class Storage extends Context.Service<
       name: string,
     ) => Effect.Effect<string, Unavailable>;
     readonly remove: (keys: readonly string[]) => Effect.Effect<void>;
+    readonly removeUpload: (file: FileRef) => Effect.Effect<void>;
+    /** Deletes uploads from before `date` that were never attached. */
+    readonly removeUploads: (date: Date) => Effect.Effect<number, Unavailable>;
   }
 >()("app/Storage", {
   make: Effect.gen(function* () {
@@ -75,6 +78,18 @@ export class Storage extends Context.Service<
         Effect.mapError(
           () => new Unavailable({ message: "File storage is unavailable." }),
         ),
+      );
+
+    const deleteAll = async (keys: string[]) => {
+      if (keys.length === 0) return;
+      const { errors } = await files.delete(keys);
+      if (errors?.length) throw errors;
+    };
+    // The rows are settled, so a failure here only leaves unused bytes.
+    const remove = (keys: readonly string[]) =>
+      call(() => deleteAll([...keys])).pipe(
+        Effect.ignore,
+        Effect.withSpan("storage.remove"),
       );
 
     return {
@@ -96,7 +111,7 @@ export class Storage extends Context.Service<
           // each other's file.
           const key = `${file.workspace_id}/${crypto.randomUUID()}`;
           try {
-            await files.move(pendingKeyOf(file), key);
+            await files.copy(pendingKeyOf(file), key);
             return { key, size: (await files.head(key)).size };
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
@@ -120,14 +135,18 @@ export class Storage extends Context.Service<
             responseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
           }),
         ).pipe(Effect.withSpan("storage.sign_download")),
-      // The rows are already gone, so a failure here only leaves unused bytes.
-      remove: (keys) =>
-        keys.length === 0
-          ? Effect.void
-          : call(async () => {
-              const { errors } = await files.delete([...keys]);
-              if (errors?.length) throw errors;
-            }).pipe(Effect.ignore, Effect.withSpan("storage.remove")),
+      remove,
+      removeUpload: (file) => remove([pendingKeyOf(file)]),
+      removeUploads: (date) =>
+        call(async () => {
+          const old: string[] = [];
+          for await (const file of files.listAll({ prefix: "pending/" })) {
+            const { key, lastModified } = file;
+            if (lastModified && lastModified < date.getTime()) old.push(key);
+          }
+          await deleteAll(old);
+          return old.length;
+        }).pipe(Effect.withSpan("storage.remove_uploads")),
     };
   }),
 }) {
@@ -254,14 +273,16 @@ export const AttachmentsApi = HttpApiBuilder.group(
               .returning({ txid });
             return { txid: row?.txid ?? null };
           });
-          // Refused after all, for example because the task was just deleted.
+          // The upload stays until the row exists, so a refused call can be
+          // sent again.
           return yield* attach.pipe(
             Effect.tapErrorTag(["Invalid", "NotFound"], () =>
               storage.remove([key]),
             ),
+            Effect.tap(() => storage.removeUpload(payload)),
           );
         }),
-        // Finishes even if the browser leaves after the file was moved.
+        // Finishes even if the browser leaves after the file was copied.
         { uninterruptible: true },
       )
       .handle(
@@ -740,6 +761,11 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 
  import { useBoard } from "@/collections/provider";
 @@
+ import { track } from "@/lib/track";
+-import type { Task } from "@/server/realtime";
++import type { Attachment, Task } from "@/server/realtime";
+
+@@
  export function TaskDialog({
    task,
 +  isOwner,
@@ -777,22 +803,24 @@ async function upload(userId: string, attachment: Attachment, file: File) {
 +
 +  function attach(event: ChangeEvent<HTMLInputElement>) {
 +    for (const file of event.currentTarget.files ?? []) {
-+      track(
-+        attachments.insert(
-+          {
-+            id: crypto.randomUUID(),
-+            workspace_id: task.workspace_id,
-+            task_id: task.id,
-+            name: file.name.slice(-200).trim() || "File",
-+            size: file.size,
-+            uploaded_by: user.id,
-+            created_at: new Date(),
-+          },
-+          { metadata: { file } },
-+        ),
-+      );
++      insert(file, {
++        id: crypto.randomUUID(),
++        workspace_id: task.workspace_id,
++        task_id: task.id,
++        name: file.name.slice(-200).trim() || "File",
++        size: file.size,
++        uploaded_by: user.id,
++        created_at: new Date(),
++      });
 +    }
 +    event.currentTarget.value = "";
++  }
++
++  function insert(file: File, row: Attachment) {
++    track(attachments.insert(row, { metadata: { file } }), {
++      name: row.name,
++      run: () => insert(file, row),
++    });
 +  }
 +
 +  return (
@@ -898,4 +926,4 @@ bun run dev
 2. Attach a file over 10 MB. It disappears again, with a message.
 3. Copy the link of a file and open it in a browser that is signed in as someone outside the workspace. The answer is 404.
 
-If someone closes the page after the upload and before the row, the file stays under `pending/` in the bucket. Nothing uses those files, so you can delete old ones on a schedule.
+If someone closes the page after the upload and before the row, the file stays under `pending/` in the bucket. [The daily job](/recipes/scheduled-digest) deletes those.

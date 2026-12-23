@@ -13,17 +13,36 @@ import { NotSyncedYetError } from "@/collections/client";
 /**
  * Reports what happened to a change that is already on screen. A rejected
  * change has been rolled back. A `NotSyncedYetError` is saved.
+ *
+ * Pass `retry` when the rollback takes something the user would have to enter
+ * again. The message then stays, names it, and offers another try.
  */
-export function track(transaction: Transaction) {
+export function track(
+  transaction: Transaction,
+  retry?: { readonly name: string; readonly run: () => void },
+) {
   transaction.when("settled").catch((cause: unknown) => {
-    if (cause instanceof NotSyncedYetError) toast.info(cause.message);
-    else toast.error(cause instanceof Error ? cause.message : "Couldn't save.");
+    if (cause instanceof NotSyncedYetError) {
+      toast.info(cause.message);
+      return;
+    }
+    toast.error(
+      cause instanceof Error ? cause.message : "Couldn't save.",
+      retry && {
+        description: retry.name,
+        action: { label: "Try again", onClick: retry.run },
+        duration: Infinity,
+        closeButton: true,
+      },
+    );
   });
   return transaction;
 }
 ```
 
 ```ts title=lib/day.ts
+import { useSyncExternalStore } from "react";
+
 // Days are plain "2026-12-31" strings. They are formatted in one fixed locale
 // and time zone, so the server and the browser render the same text.
 const format = new Intl.DateTimeFormat("en-US", {
@@ -35,8 +54,21 @@ const format = new Intl.DateTimeFormat("en-US", {
 export const formatDay = (day: string) =>
   format.format(new Date(`${day}T00:00:00Z`));
 
-export const isPast = (day: string) =>
-  day < new Date().toISOString().slice(0, 10);
+/** The day it is at that moment where the user is. */
+export const dayOf = (date: Date) =>
+  new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 10);
+
+const subscribe = () => () => {};
+
+/** Null while the server renders, because it doesn't know the time zone. */
+export const useToday = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => dayOf(new Date()),
+    () => null,
+  );
 ```
 
 ## Add the shared parts
@@ -320,7 +352,7 @@ export function WorkspaceMenu({
 ```tsx title=components/board/task-card.tsx
 import { PersonAvatar } from "@/components/person-avatar";
 import { cn } from "@/lib/utils";
-import { formatDay, isPast } from "@/lib/day";
+import { formatDay, useToday } from "@/lib/day";
 import type { Member, Task } from "@/server/realtime";
 
 export function TaskCard({
@@ -332,8 +364,12 @@ export function TaskCard({
   readonly assignee: Member | undefined;
   readonly onOpen: (id: string) => void;
 }) {
+  const today = useToday();
   const overdue =
-    task.due_on !== null && task.status !== "done" && isPast(task.due_on);
+    today !== null &&
+    task.due_on !== null &&
+    task.due_on < today &&
+    task.status !== "done";
 
   return (
     <li>
@@ -395,17 +431,20 @@ export function Column(props: {
     const title = String(new FormData(form).get("title")).trim();
     if (!title) return;
     form.reset();
-    track(
-      tasks.insert({
-        id: crypto.randomUUID(),
-        workspace_id: workspaceId,
-        title,
-        status: props.status,
-        assignee_id: null,
-        due_on: null,
-        created_at: new Date(),
-      }),
-    );
+    insert({
+      id: crypto.randomUUID(),
+      workspace_id: workspaceId,
+      title,
+      status: props.status,
+      assignee_id: null,
+      due_on: null,
+      created_at: new Date(),
+    });
+  }
+
+  // With the same id each time, so a second try can't add the task twice.
+  function insert(task: Task) {
+    track(tasks.insert(task), { name: task.title, run: () => insert(task) });
   }
 
   return (
@@ -592,6 +631,7 @@ An invite is a secret link, not a row that members can see. So this dialog calls
 
 import { useLiveQuery } from "@tanstack/react-db";
 import { Users } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { api } from "@/collections/client";
@@ -607,10 +647,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { track } from "@/lib/track";
 
 export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
   const { members, user, workspaceId } = useBoard();
+  const [link, setLink] = useState<string | null>(null);
   const { data: people } = useLiveQuery({
     query: (q) =>
       q.from({ member: members }).orderBy(({ member }) => member.name),
@@ -625,12 +667,24 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
         "POST",
         `/workspaces/${workspaceId}/invites`,
       );
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/join/${id}`,
-      );
-      toast.success("Invite link copied. It works for 7 days.");
+      const link = `${window.location.origin}/join/${id}`;
+      setLink(link);
+      await copy(link);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Couldn't copy.");
+      toast.error(
+        cause instanceof Error ? cause.message : "Couldn't create a link.",
+      );
+    }
+  }
+
+  // Browsers may refuse, for example when creating the link took too long
+  // after the click. The dialog shows the link as well.
+  async function copy(link: string) {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Invite link copied. It works for 7 days.");
+    } catch {
+      toast.info("Your browser didn't allow copying. Select the link instead.");
     }
   }
 
@@ -656,7 +710,7 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
             </DialogDescription>
           )}
         </DialogHeader>
-        <ul className="space-y-3">
+        <ul className="min-w-0 space-y-3">
           {people.map((person) => (
             <li key={person.user_id} className="flex items-center gap-3">
               <PersonAvatar name={person.name} />
@@ -679,6 +733,14 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
             </li>
           ))}
         </ul>
+        {link && (
+          <Input
+            readOnly
+            aria-label="Invite link"
+            value={link}
+            onFocus={({ currentTarget }) => currentTarget.select()}
+          />
+        )}
         {isOwner && (
           <DialogFooter>
             <Button onClick={copyInvite}>Copy invite link</Button>

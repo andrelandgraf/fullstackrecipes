@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "@tanstack/react-db";
 import { Users } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { api } from "@/collections/client";
@@ -17,10 +18,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { track } from "@/lib/track";
 
 export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
   const { members, user, workspaceId } = useBoard();
+  const [link, setLink] = useState<string | null>(null);
   const { data: people } = useLiveQuery({
     query: (q) =>
       q.from({ member: members }).orderBy(({ member }) => member.name),
@@ -35,12 +38,24 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
         "POST",
         `/workspaces/${workspaceId}/invites`,
       );
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/join/${id}`,
-      );
-      toast.success("Invite link copied. It works for 7 days.");
+      const link = `${window.location.origin}/join/${id}`;
+      setLink(link);
+      await copy(link);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Couldn't copy.");
+      toast.error(
+        cause instanceof Error ? cause.message : "Couldn't create a link.",
+      );
+    }
+  }
+
+  // Browsers may refuse, for example when creating the link took too long
+  // after the click. The dialog shows the link as well.
+  async function copy(link: string) {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Invite link copied. It works for 7 days.");
+    } catch {
+      toast.info("Your browser didn't allow copying. Select the link instead.");
     }
   }
 
@@ -66,7 +81,7 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
             </DialogDescription>
           )}
         </DialogHeader>
-        <ul className="space-y-3">
+        <ul className="min-w-0 space-y-3">
           {people.map((person) => (
             <li key={person.user_id} className="flex items-center gap-3">
               <PersonAvatar name={person.name} />
@@ -89,6 +104,14 @@ export function MembersDialog({ isOwner }: { readonly isOwner: boolean }) {
             </li>
           ))}
         </ul>
+        {link && (
+          <Input
+            readOnly
+            aria-label="Invite link"
+            value={link}
+            onFocus={({ currentTarget }) => currentTarget.select()}
+          />
+        )}
         {isOwner && (
           <DialogFooter>
             <Button onClick={copyInvite}>Copy invite link</Button>
