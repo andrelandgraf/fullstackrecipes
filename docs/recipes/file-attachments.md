@@ -2,7 +2,7 @@ Files go from the browser straight to a private [Object Storage](https://neon.co
 
 1. The browser asks for an upload address. The server checks membership and signs one that accepts up to 10 MB.
 2. The browser uploads the file.
-3. The browser asks for the row. The server checks membership again, copies the file to its final place, and reads the size there instead of believing the browser. The upload address keeps working for two minutes, and it can't reach that place. The upload itself goes away once the row exists, so a request that failed can be sent again.
+3. The browser asks for the row. The server checks membership again, reads the size from the stored file instead of believing the browser, and copies the file to its final place. The upload address keeps working for two minutes, and it can't reach that place. The upload itself goes away once the row exists, so a request that failed can be sent again.
 
 ## Create the bucket
 
@@ -112,8 +112,9 @@ export class Storage extends Context.Service<
           // each other's file.
           const key = `${file.workspace_id}/${crypto.randomUUID()}`;
           try {
+            const { size } = await files.head(pendingKeyOf(file));
             await files.copy(pendingKeyOf(file), key);
-            return { key, size: (await files.head(key)).size };
+            return { key, size };
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;

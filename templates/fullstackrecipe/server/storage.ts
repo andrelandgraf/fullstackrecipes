@@ -88,8 +88,9 @@ export class Storage extends Context.Service<
           // each other's file.
           const key = `${file.workspace_id}/${crypto.randomUUID()}`;
           try {
+            const { size } = await files.head(pendingKeyOf(file));
             await files.copy(pendingKeyOf(file), key);
-            return { key, size: (await files.head(key)).size };
+            return { key, size };
           } catch (cause) {
             if (cause instanceof FilesError && cause.code === "NotFound") {
               return null;
