@@ -500,6 +500,18 @@ export class NotSyncedYetError extends Error {
   }
 }
 
+// A browser can keep a whole page in memory and bring it back with the Back
+// button, including the rows of someone who has signed out. So a page hides
+// when it's left, and loads again when it comes back.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    document.body.hidden = true;
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) window.location.reload();
+  });
+}
+
 let leaving = false;
 
 /**

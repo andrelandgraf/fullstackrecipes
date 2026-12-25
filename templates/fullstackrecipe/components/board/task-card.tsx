@@ -2,7 +2,7 @@ import { Paperclip } from "lucide-react";
 
 import { PersonAvatar } from "@/components/person-avatar";
 import { cn } from "@/lib/utils";
-import { formatDay, isPast } from "@/lib/day";
+import { formatDay, useToday } from "@/lib/day";
 import type { Member, Task } from "@/server/realtime";
 
 export function TaskCard({
@@ -16,8 +16,12 @@ export function TaskCard({
   readonly fileCount: number;
   readonly onOpen: (id: string) => void;
 }) {
+  const today = useToday();
   const overdue =
-    task.due_on !== null && task.status !== "done" && isPast(task.due_on);
+    today !== null &&
+    task.due_on !== null &&
+    task.due_on < today &&
+    task.status !== "done";
 
   return (
     <li>

@@ -54,7 +54,7 @@ export const AssistantApi = HttpApiBuilder.group(
         }
         yield* database.write((tx) => countUse(tx, user.id, "question"));
 
-        const today = new Date().toISOString().slice(0, 10);
+        const today = payload.today ?? new Date().toISOString().slice(0, 10);
         const result = streamText({
           model: neon(MODEL),
           system: [

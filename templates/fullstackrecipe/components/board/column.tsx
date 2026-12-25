@@ -21,17 +21,22 @@ export function Column(props: {
     const title = String(new FormData(form).get("title")).trim();
     if (!title) return;
     form.reset();
-    track(
-      tasks.insert({
-        id: crypto.randomUUID(),
-        workspace_id: workspaceId,
-        title,
-        status: props.status,
-        assignee_id: null,
-        due_on: null,
-        created_at: new Date(),
-      }),
-    );
+    insert({
+      id: crypto.randomUUID(),
+      workspace_id: workspaceId,
+      title,
+      status: props.status,
+      assignee_id: null,
+      due_on: null,
+      created_at: new Date(),
+    });
+  }
+
+  // With the same id each time, so a second try can't add the task twice.
+  function insert(task: Task) {
+    // An error can also mean that only the answer got lost.
+    if (tasks.has(task.id)) return;
+    track(tasks.insert(task), { name: task.title, run: () => insert(task) });
   }
 
   return (

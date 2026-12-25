@@ -16,6 +16,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { dayOf } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import type { ChatRequest } from "@/shared/api";
 
@@ -44,6 +45,7 @@ export function Assistant() {
         prepareSendMessagesRequest: ({ messages }) => {
           const body: ChatRequest = {
             workspace_id: workspaceId,
+            today: dayOf(new Date()),
             // The recent turns, starting and ending with a question.
             messages: messages.slice(-9).flatMap(({ role, parts }) => {
               const content = textOf(parts);

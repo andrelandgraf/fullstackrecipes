@@ -277,6 +277,16 @@ describe("attachments", () => {
     expect(await stored.text()).toBe("hello");
   });
 
+  it("keeps an upload that was refused, for another try", async () => {
+    const task = await addTask(owner);
+    const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
+    await uploadPending(member, file);
+    const attach = (task_id: string) =>
+      member.call("POST", "/attachments", { ...file, task_id, name: "a.txt" });
+    expect((await attach(crypto.randomUUID())).status).toBe(404);
+    expect((await attach(task.id)).status).toBe(200);
+  });
+
   it("refuses a file for a task that is gone", async () => {
     const task = await addTask(owner);
     const file = { id: crypto.randomUUID(), workspace_id: workspaceId };
