@@ -116,7 +116,7 @@ export const Api = HttpApi.make("app").add(workspaces).prefix("/api");
 
 ## Add the database service
 
-`read` runs a query. `write` runs a transaction, and rolls it back when your code throws one of the API's errors. Everything unexpected is logged, and the caller gets `Unavailable`. That includes a connection that drops during a transaction. The server keeps running, and the next request gets a new connection.
+`read` runs a query. `write` runs a transaction, and rolls it back when your code throws one of the API's errors. Everything unexpected is logged, and the caller gets `Unavailable`. That includes a connection that drops during a transaction. The server keeps running, and the pool discards the broken connection.
 
 ```ts title=server/db/index.ts
 import { attachDatabasePool } from "@vercel/functions";
@@ -163,8 +163,8 @@ export class Database extends Context.Service<
         const pool = new Pool({ connectionString: url.toString(), max: 5 });
         // Neon closes idle connections when a compute suspends.
         pool.on("error", (error) => console.warn("Idle connection", error));
-        // Without a listener, Node exits when a connection drops during a
-        // transaction. The transaction fails on its own.
+        // `pg` doesn't tell the pool about a connection in use, and Node exits on
+        // an error that nobody handles. The transaction fails on its own.
         pool.on("connect", (client) => client.on("error", () => {}));
         attachDatabasePool(pool);
         return pool;
@@ -173,7 +173,7 @@ export class Database extends Context.Service<
     );
     const db = drizzle(pool);
 
-    // `db.transaction` never returns a connection when `begin` fails.
+    // Drizzle 0.45 never gives a connection back to the pool when `begin` fails.
     const transaction = async <A>(run: (tx: Tx) => Promise<A>) => {
       const client = await pool.connect();
       try {
@@ -181,7 +181,9 @@ export class Database extends Context.Service<
         client.release();
         return result;
       } catch (error) {
-        client.release(true); // Closes it. It can be broken or mid-transaction.
+        // A refused write was rolled back. After any other error, close the
+        // connection: it can be broken, or still in the transaction.
+        client.release(!isRejection(error));
         throw error;
       }
     };
