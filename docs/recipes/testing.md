@@ -563,22 +563,23 @@ You have developed on the `main` branch of your Neon project so far. From here o
 2. Add the variables from `.env.example` to the Vercel project for Production, except `DATABASE_URL_UNPOOLED`, which is only for migrations. Take the values from `.env.local` while `main` is checked out, and create a new `NEON_AUTH_COOKIE_SECRET`.
 3. In the project settings, choose the function region closest to your Neon project. For `aws-us-east-2` that is `cle1`. Every request talks to the database several times, so distance adds up.
 4. Deploy, and note the address.
-5. Add the address to `allowedOrigins` in `neon.ts`, then tell Neon about it. `--update-existing` lets the deploy change a setting the branch already has:
+5. Tell Neon about the address:
 
    ```bash
    neon checkout main
-   neon deploy --update-existing
    neon neon-auth domain add https://my-app.vercel.app
    neon neon-auth domain allow-localhost disable
+   neon realtime enable --allowed-origin https://my-app.vercel.app
    ```
 
-   The last command is there because production doesn't need localhost. Your `dev` branch still allows it, because you created it before. A branch you create from now on copies the setting from `main`, and sign-in on your machine fails with "Invalid origin". Turn it on right after you create one:
+   Sign-in and Realtime on `main` now work on this address only, and later deploys keep it. Your `dev` branch still allows localhost, because you created it before. A branch you create from now on copies the settings from `main`. On your machine, sign-in then fails with "Invalid origin", and live updates don't arrive. Allow localhost right after you create one:
 
    ```bash
    neon neon-auth domain allow-localhost enable --branch my-new-branch
+   neon realtime enable --branch my-new-branch --allowed-origin http://localhost:3000
    ```
 
-6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy --update-existing` when `neon.ts` or the digest changed, because Vercel doesn't deploy those.
+6. For later changes, check out `main` first. Run `bun run db:migrate` when the schema changed, before you deploy the code that needs it. Run `neon deploy --update-existing` when `neon.ts` or the digest changed, because Vercel doesn't deploy those. `--update-existing` lets the deploy change a setting the branch already has.
 
 ### Preview deployments
 
@@ -604,6 +605,6 @@ The second command replaces the list, so repeat `--allowed-origin` for every add
 
 ## Check
 
-Open the deployed app and go through the check of [the board recipe](/recipes/project-board) again. If changes only appear after a reload, the address is missing from `allowedOrigins`.
+Open the deployed app and go through the check of [the board recipe](/recipes/project-board) again. If changes only appear after a reload, Realtime doesn't allow the address. Run `neon realtime enable` with it, as in step 5.
 
 That is the whole app. Nothing updates it from here, so change whatever you like.

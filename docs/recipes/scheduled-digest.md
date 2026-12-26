@@ -24,7 +24,6 @@ bun add @neon/functions@^0.11.0
 +    },
 +  },
    preview: {
-     realtime: {
 ```
 
 ## Write the function

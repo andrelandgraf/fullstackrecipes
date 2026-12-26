@@ -11,7 +11,6 @@ Files go from the browser straight to a private [Object Storage](https://neon.co
    auth: true,
 +  buckets: { attachments: {} },
    preview: {
-     realtime: {
 ```
 
 ```bash
