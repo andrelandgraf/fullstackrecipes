@@ -24,7 +24,7 @@ bun run db:migrate
 bun run dev
 ```
 
-Open <http://localhost:3000> and create an account. The port matters: `neon.ts` lists the origins that may connect to Realtime.
+Open <http://localhost:3000> and create an account.
 
 The assistant needs AI Gateway credits, which you buy on the Billing page of the Neon Console. Everything else works without them.
 

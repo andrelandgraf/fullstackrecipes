@@ -87,7 +87,7 @@ bun run typecheck
 bun run dev
 ```
 
-<http://localhost:3000> shows "Hello world!". Keep port 3000 free for this app: sign-in and Realtime both check the address.
+<http://localhost:3000> shows "Hello world!". Keep port 3000 free for this app, because the later recipes use this address.
 
 Commit the result. A commit after each recipe makes the next one easy to review. If the folder has no repository yet, because it is inside another one, run `git init` first.
 
