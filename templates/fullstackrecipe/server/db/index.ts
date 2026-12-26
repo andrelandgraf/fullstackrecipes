@@ -42,12 +42,30 @@ export class Database extends Context.Service<
         const pool = new Pool({ connectionString: url.toString(), max: 5 });
         // Neon closes idle connections when a compute suspends.
         pool.on("error", (error) => console.warn("Idle connection", error));
+        // `pg` doesn't tell the pool about a connection in use, and Node exits on
+        // an error that nobody handles. The transaction fails on its own.
+        pool.on("connect", (client) => client.on("error", () => {}));
         attachDatabasePool(pool);
         return pool;
       }),
       (pool) => Effect.promise(() => pool.end()),
     );
     const db = drizzle(pool);
+
+    // Drizzle 0.45 never gives a connection back to the pool when `begin` fails.
+    const transaction = async <A>(run: (tx: Tx) => Promise<A>) => {
+      const client = await pool.connect();
+      try {
+        const result = await drizzle(client).transaction(run);
+        client.release();
+        return result;
+      } catch (error) {
+        // A refused write was rolled back. After any other error, close the
+        // connection: it can be broken, or still in the transaction.
+        client.release(!isRejection(error));
+        throw error;
+      }
+    };
 
     const unavailable = (cause: unknown) =>
       Effect.logError("Database call failed", describe(cause)).pipe(
@@ -64,7 +82,7 @@ export class Database extends Context.Service<
         ),
       write: (run) =>
         Effect.tryPromise({
-          try: () => db.transaction(run),
+          try: () => transaction(run),
           catch: (cause) => cause,
         }).pipe(
           Effect.catch(
