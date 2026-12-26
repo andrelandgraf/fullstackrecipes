@@ -22,7 +22,7 @@ neon deploy
 bun add @neon/realtime@^0.3.0 @neon/realtime-drizzle@^0.3.0 @neon/realtime-tanstack@^0.4.0 @tanstack/react-db@1.0.0-rc.1.10
 ```
 
-A new branch accepts connections from any address. [The deploy recipe](/recipes/testing#deploy-to-vercel) limits production to the address of your app.
+A new project accepts connections from any address. [The deploy recipe](/recipes/testing#deploy-to-vercel) limits production to the address of your app.
 
 TanStack DB is at its 1.0 release candidate, which is the version the Realtime package supports.
 
